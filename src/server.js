@@ -21,7 +21,6 @@ const browser = new BrowserManager({
 const tasks = new Map();
 const children = new Set();
 let taskSeq = 0;
-let lastHealthLog = 0;
 let firstHealthLogged = false;
 
 function log(...args) {
@@ -257,12 +256,11 @@ const server = http.createServer(async (req, res) => {
     if (method === 'GET' && url.pathname === '/api/health') {
       const client = String(req.headers['x-pc-bridge-client'] || '');
       // Собственный опрос лаунчера при старте не должен выглядеть как подключение расширения.
+      // Пишем в лог только первый контакт, чтобы опрос health раз в несколько секунд не спамил.
       if (client !== 'launcher') {
-        const now = Date.now();
-        if (now - lastHealthLog > 12000) {
-          log(firstHealthLogged ? 'Расширение Chrome снова на связи.' : 'Расширение Chrome подключилось.');
+        if (!firstHealthLogged) {
+          log('Расширение Chrome подключилось.');
           firstHealthLogged = true;
-          lastHealthLog = now;
         }
         if (client === 'extension') state.markExtensionSeen(stateFile);
       }
