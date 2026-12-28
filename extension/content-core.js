@@ -27,10 +27,10 @@
   PCB.MAX_CHAT_RESULT_CHARS = 10500;
   PCB.HEALTH_INTERVAL_MS = 4000;
 
-  /* Пауза перед отправкой результата инструмента: 5 с базы + 1 с на 100 символов,
+  /* Пауза перед отправкой результата инструмента: 5 с базы + 1 с на 300 символов,
      случайный разброс ±20%, но не больше 20 секунд. */
   PCB.RESULT_PAUSE_BASE_MS = 5000;
-  PCB.RESULT_PAUSE_CHARS_PER_SEC = 100;
+  PCB.RESULT_PAUSE_CHARS_PER_SEC = 300;
   PCB.RESULT_PAUSE_JITTER = 0.2;
   PCB.RESULT_PAUSE_MAX_MS = 20000;
   PCB.computeResultPauseMs = (chars, rand) => {

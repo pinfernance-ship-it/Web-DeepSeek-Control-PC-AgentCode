@@ -586,10 +586,10 @@ function parseResultMessage(text) {
         undef: p.computeResultPauseMs('abc', 0.5),
       };
     });
-    ok(pauseCalc.base === 5000 && pauseCalc.cps === 100 && pauseCalc.jitter === 0.2 && pauseCalc.max === 20000, 'константы паузы: база 5 с, 100 знаков/с, разброс ±20%, потолок 20 с', pauseCalc);
+    ok(pauseCalc.base === 5000 && pauseCalc.cps === 300 && pauseCalc.jitter === 0.2 && pauseCalc.max === 20000, 'константы паузы: база 5 с, 300 знаков/с, разброс ±20%, потолок 20 с', pauseCalc);
     ok(pauseCalc.zeroMid === 5000 && pauseCalc.neg === 5000 && pauseCalc.undef === 5000, 'пустой или некорректный результат получает базовую паузу 5 с', pauseCalc);
     ok(pauseCalc.zeroLow === 4000 && pauseCalc.zeroHigh === 6000, 'случайный разброс паузы ±20% от базы', pauseCalc);
-    ok(pauseCalc.k1Mid === 15000 && pauseCalc.k1Low === 12000 && pauseCalc.k1High === 18000, '1000 знаков добавляют 10 с к паузе', pauseCalc);
+    ok(pauseCalc.k1Mid === 8333 && pauseCalc.k1Low === 6667 && pauseCalc.k1High === 10000, '1000 знаков добавляют ~3.3 с к паузе (300 знаков/с)', pauseCalc);
     ok(pauseCalc.bigMid === 20000 && pauseCalc.bigLow === 20000, 'пауза не превышает потолок 20 с', pauseCalc);
 
     /* Для остальных сценариев ускоряем паузу, чтобы E2E не тянулся минутами. */
