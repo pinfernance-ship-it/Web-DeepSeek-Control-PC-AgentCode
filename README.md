@@ -1,134 +1,136 @@
 # PC Bridge for DeepSeek
 
-Это локальный сервер и расширение для Chrome, которые дают DeepSeek доступ к компьютеру прямо из обычного чата на chat.deepseek.com. Никаких API-ключей и платного API не нужно: DeepSeek пишет в ответе вызов инструмента, расширение выполняет его через мост и отправляет результат обратно в чат.
+This is a local server plus a Chrome extension that let DeepSeek touch your computer straight from the regular chat at chat.deepseek.com. No API keys and no paid API: DeepSeek writes a tool call in its reply, the extension runs it through the bridge, and sends the result back to the chat.
 
-Писал и проверял под Windows 10/11 x64 с Google Chrome. Проект завязан на текущую вёрстку DeepSeek, так что если сайт однажды что-то поменяет, селекторы придётся подправить (они лежат в `extension\content-dom.js` и `extension\content-mask.js`).
+Built and tested on Windows 10/11 x64 with Google Chrome. It leans on DeepSeek's current page markup, so if the site changes something someday, the selectors will need a tweak (they live in `extension\content-dom.js` and `extension\content-mask.js`).
 
-Из коробки агент умеет смотреть список файлов, читать их, искать по маске и по содержимому, создавать, править, копировать, перемещать и удалять (последние три операции требуют подтверждения). Ещё он запускает PowerShell-команды и программы, открывает сайты в отдельном Chrome (через playwright-core), делает скриншоты экрана и вкладок. Всё это ограничено папками, которые ты ему разрешил.
+Out of the box the agent can list files, read them, search by name mask and by contents, create, edit, copy, move and delete files (the last three need confirmation). It also runs PowerShell commands and programs, opens sites in a separate Chrome (via playwright-core), and takes screenshots of the screen and tabs. All of it is limited to the folders you've allowed.
 
-## Как поставить
+## How to install
 
-Проще всего скачать из раздела Releases файл `PC-Bridge-Setup-1.2.0.exe` и запустить. Мастер установки на английском языке, шаги стандартные: Next, Install, Finish. Установщик кладёт программу в профиль пользователя (`%LOCALAPPDATA%\Programs\PC Bridge for DeepSeek`), права администратора не просит, Node.js и зависимости уже внутри. В «Пуске» появятся ярлыки запуска, открытия папки расширения и удаления, а на рабочем столе ярлык можно включить или выключить галочкой в мастере.
+Easiest way: grab `PC-Bridge-Setup-1.2.0.exe` from Releases and run it. The wizard is in English, steps are the usual Next, Install, Finish. The installer puts the app under your user profile (`%LOCALAPPDATA%\Programs\PC Bridge for DeepSeek`), doesn't ask for admin rights, and ships Node.js and the dependencies inside. You get Start menu shortcuts for launching the app, opening the extension folder and uninstalling, and the desktop shortcut can be toggled with a checkbox in the wizard.
 
-Установщик пока не подписан цифровым сертификатом. Если SmartScreen покажет «Неизвестный издатель», нажми «Подробнее» и «Выполнить в любом случае». Ничего страшного там нет.
+The installer isn't code-signed yet. If SmartScreen says “Unknown publisher”, click “More info” and “Run anyway”. There's nothing nasty in there.
 
-Если хочется запускать из исходников, скачай репозиторий:
+If you'd rather run from source, clone the repo:
 
 ```
 git clone https://github.com/pinfernance-ship-it/Web-DeepSeek-Control-PC-AgentCode.git C:\PC-Bridge
 ```
 
-и дважды кликни `start-bridge.cmd`. При первом запуске он сам разберётся: скачает portable Node.js в `runtime\node` (если в системе нет Node 20+), поставит `playwright-core`, создаст `config.json` и `extension\config.js` со случайным токеном, поднимет мост и откроет чат в Chrome. Ярлык на рабочем столе он тоже создаст.
+and double-click `start-bridge.cmd`. On first launch it sorts everything out by itself: downloads portable Node.js into `runtime\node` (if there's no Node 20+ on the system), installs `playwright-core`, creates `config.json` and `extension\config.js` with a random token, starts the bridge and opens the chat in Chrome. It'll drop a desktop shortcut too.
 
-Отдельно про расширение. Chrome не разрешает скриптам ставить распакованные расширения, поэтому один раз придётся сделать руками:
+One thing about the extension. Chrome doesn't let scripts install unpacked extensions, so this part is manual and you only do it once:
 
-1. Открой `chrome://extensions` и включи «Режим разработчика» (переключатель справа вверху).
-2. Нажми «Загрузить распакованное расширение» и выбери папку `extension`.
-   Если ставил через EXE, она лежит в `%LOCALAPPDATA%\Programs\PC Bridge for DeepSeek\extension`, быстрый переход есть в меню «Пуск».
-3. Вернись на вкладку `https://chat.deepseek.com` и нажми F5.
+1. Open `chrome://extensions` and flip on Developer mode (the toggle in the top right).
+2. Click “Load unpacked” and pick the `extension` folder.
+   If you installed via the EXE, it's at `%LOCALAPPDATA%\Programs\PC Bridge for DeepSeek\extension`; there's a shortcut for it in the Start menu.
+3. Go back to the `https://chat.deepseek.com` tab and press F5.
 
-После этого запуск выглядит так: клик по ярлыку (или `start-bridge.cmd`), мост поднимается, чат открывается сам. Если мост уже работает, второй экземпляр не стартует, просто откроется вкладка. Окно моста закрывать нельзя, пока пользуешься агентом. Если обновил файлы расширения, нажми «Обновить» на его карточке в `chrome://extensions` и F5 в чате. После установки новой версии поверх старой расширение тоже лучше перезагрузить.
+From then on, launching looks like this: click the shortcut (or run `start-bridge.cmd`), the bridge comes up, and the chat opens on its own. If the bridge is already running, a second copy won't start, it just opens a tab. Don't close the bridge window while you're using the agent. If you've updated the extension files, click “Reload” on its card in `chrome://extensions` and F5 the chat. Same goes for installing a new version over an old one — reloading the extension is a good idea.
 
-## Как пользоваться
+## How to use
 
-1. На странице DeepSeek справа вверху появится панель PC Bridge. Нормальное состояние: зелёная точка и надпись «Мост на связи · <рабочая папка>».
-2. По желанию нажми «Отправить системный промпт». Расширение отправит в чат одно служебное сообщение, DeepSeek ответит коротким «Готов», и под кнопкой появится, что промпт уже в этом чате. Агент при этом не запускается, черновик в поле ввода остаётся на месте. Можно и не отправлять: тогда расширение само добавит инструкцию к задаче, просто визуально её скроет.
-3. Включи «Агент включён».
-4. Напиши задачу в обычное поле ввода и нажми Enter. Расширение перехватит отправку и отправит её как обычное сообщение, без служебных приписок.
-5. Дальше DeepSeek отвечает блоком `pc` с JSON-вызовом, расширение выполняет его через мост и отправляет результат обратно в чат сообщением `[PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT]`. Так продолжается, пока DeepSeek не напишет финальный ответ без вызова.
-6. Агент после этого остаётся включённым и ждёт следующую задачу. Выключить можно тумблером «Агент включён» или кнопкой «Стоп».
+The extension panel itself is in Russian, so for the button names I'll give the English meaning with the Russian label in parentheses where it matters.
 
-## Что видно в чате
+1. A PC Bridge panel shows up in the top-right corner of the DeepSeek page. Normal state is a green dot and “Bridge connected · <workspace>” («Мост на связи · <рабочая папка>»).
+2. Optionally click “Send system prompt” («Отправить системный промпт»). The extension sends a single service message to the chat, DeepSeek replies with a short “Готов” (“Ready”), and the button will show that the prompt is already in this chat. The agent doesn't start from this, and whatever you had in the input box stays put. You can skip it too: in that case the extension adds the instruction to your task on its own and just hides it visually.
+3. Turn on “Agent enabled” («Агент включён»).
+4. Type your task in the regular input box and hit Enter. The extension intercepts the send and posts it as a normal message, with no service add-ons.
+5. From there DeepSeek answers with a `pc` block containing a JSON call, the extension runs it through the bridge and sends the result back to the chat as a `[PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT]` message. This goes on until DeepSeek writes a final answer with no call.
+6. The agent stays enabled after that and waits for the next task. Turn it off with the “Agent enabled” toggle or the “Stop” («Стоп») button.
 
-Служебные сообщения и вызовы инструментов никуда не исчезают из DOM, DeepSeek и парсер расширения их видят. Но тебе они не показываются. Системный промпт и результаты инструментов скрыты, а вместо вызова появляется компактная плашка вроде `list_dir · .` или `read_file · src\server.js · строки 1–10`. Клик по плашке (или Enter/Space) раскрывает исходный JSON, повторный клик прячет обратно.
+## What you see in the chat
 
-Если DeepSeek присылает вызов не блоком `pc`, а служебными токенами DSML, парсер всё равно вытаскивает валидный JSON и выполняет его, а сырой текст заменяет плашкой. Битый DSML считается ошибкой формата. Утёкшие в текст теги размышлений тоже скрываются и в разбор ответа не попадают. Обычные блоки кода (например, `js`) и некорректные блоки `pc` остаются на экране как есть.
+Service messages and tool calls never leave the DOM — DeepSeek and the extension's parser still see them. You just don't see them on screen. The system prompt and tool results are hidden, and a tool call turns into a small chip like `list_dir · .` or `read_file · src\server.js · lines 1–10`. Click the chip (or press Enter/Space) to reveal the raw JSON, click again to hide it.
 
-Системный промпт действует в пределах одного чата и помечен версией протокола. Если в чате лежит старая версия, панель делает вид, что промпта нет. При переходе в другой чат наличие промпта перепроверяется.
+If DeepSeek sends a call as DSML service tokens instead of a `pc` block, the parser still digs out the valid JSON and runs it, and swaps the raw text for a chip. Broken DSML counts as a format error. Reasoning tags that leak into the text get hidden too and never make it into reply parsing. Regular code blocks (say, `js`) and malformed `pc` blocks stay on screen as they are.
 
-## Подтверждения
+The system prompt is scoped to a single chat and tagged with the protocol version. If the chat holds an older version, the panel acts as if there's no prompt. When you switch to another chat, it re-checks whether the prompt is there.
 
-Чтение, поиск, список папок, снимки страниц и скриншоты выполняются сразу. Команды PowerShell и запуск программ спрашивают подтверждение, пока выключен тумблер «Терминал и программы». Действия в браузере спрашивают, пока выключен «Браузер (действия)». Запись, правка, копирование, перемещение и удаление спрашивают, пока выключен «Запись и правка файлов».
+## Confirmations
 
-Тумблеры автоподтверждения запоминаются между перезагрузками страницы, а «Агент включён» нет: после F5 агент всегда выключен. Если закрыть или перезапустить мост, панель покажет «Мост недоступен», агент выключится, а незавершённая задача прервётся.
+Reading, searching, listing folders, page snapshots and screenshots happen right away. PowerShell commands and launching programs ask for confirmation while the “Terminal and programs” («Терминал и программы») toggle is off. Browser actions ask while “Browser (actions)” («Браузер (действия)») is off. Writing, editing, copying, moving and deleting ask while “File writing and editing” («Запись и правка файлов») is off.
 
-## Настройки
+Auto-approve toggles persist across page reloads, but “Agent enabled” doesn't: after F5 the agent is always off. If you close or restart the bridge, the panel shows “Bridge unavailable” («Мост недоступен»), the agent switches off, and any unfinished task is interrupted.
 
-`config.json` создаётся сам при первом запуске, пример всех полей есть в `config.example.json`. Самое нужное:
+## Settings
 
-- `workspace` — основная рабочая папка, относительные пути считаются от неё;
-- `extraRoots` — дополнительные разрешённые папки, например `["C:\\Users\\YourName\\Desktop"]`. Папки должны существовать, после правки перезапусти мост;
-- `port` и `token` — порт и токен моста. `extension\config.js` должен совпадать с ними, его синхронизирует `node scripts\init-config.js` (или просто перезапуск `start-bridge.cmd`);
-- `openBrowserOnStart` и `createDesktopShortcut` — открывать ли чат при старте и создавать ли ярлык (по умолчанию оба `true`);
-- `screenshotsDir`, `browserProfileDir`, `maxResultChars`, `defaultCommandTimeoutMs`, `maxCommandTimeoutMs` — папки и лимиты.
+`config.json` is created on first launch, and `config.example.json` has an example of every field. The ones that matter most:
 
-Переменные окружения, если пригодится: `PC_BRIDGE_PORT`, `PC_BRIDGE_TOKEN`, `PC_BRIDGE_WORKSPACE`, `PC_BRIDGE_EXTRA_ROOTS`, `PC_BRIDGE_SCREENSHOTS`, `PC_BRIDGE_BROWSER_PROFILE`, `PC_BRIDGE_CHROME`, `PC_BRIDGE_NO_OPEN=1`, `PC_BRIDGE_NO_SHORTCUT=1`, `PC_BRIDGE_STATE_FILE`.
+- `workspace` — main working folder, relative paths are resolved from it;
+- `extraRoots` — extra allowed folders, e.g. `["C:\\Users\\YourName\\Desktop"]`. The folders have to exist; restart the bridge after editing;
+- `port` and `token` — bridge port and token. `extension\config.js` has to match them; `node scripts\init-config.js` syncs it (or just restart `start-bridge.cmd`);
+- `openBrowserOnStart` and `createDesktopShortcut` — whether to open the chat on start and create the shortcut (both `true` by default);
+- `screenshotsDir`, `browserProfileDir`, `maxResultChars`, `defaultCommandTimeoutMs`, `maxCommandTimeoutMs` — folders and limits.
 
-## Скриншоты
+Environment variables, in case you need them: `PC_BRIDGE_PORT`, `PC_BRIDGE_TOKEN`, `PC_BRIDGE_WORKSPACE`, `PC_BRIDGE_EXTRA_ROOTS`, `PC_BRIDGE_SCREENSHOTS`, `PC_BRIDGE_BROWSER_PROFILE`, `PC_BRIDGE_CHROME`, `PC_BRIDGE_NO_OPEN=1`, `PC_BRIDGE_NO_SHORTCUT=1`, `PC_BRIDGE_STATE_FILE`.
 
-PNG складываются в папку `screenshots` (или в `screenshotsDir`). После `screenshot_screen` или `browser_screenshot` расширение пытается прикрепить картинку к сообщению с результатом. Если получилось, DeepSeek её видит (`image_attached: true`), если нет — в результате остаётся путь к файлу.
+## Screenshots
 
-## Безопасность
+PNGs go into the `screenshots` folder (or whatever `screenshotsDir` says). After `screenshot_screen` or `browser_screenshot` the extension tries to attach the image to the result message. If it works, DeepSeek sees it (`image_attached: true`); if not, the result still carries the file path.
 
-Мост слушает только `127.0.0.1:17321` и проверяет заголовок `X-Bridge-Token`. Токен хранится локально в `config.json` и `extension\config.js`, оба файла в `.gitignore`, выкладывать их не нужно. Файловые операции и рабочие папки для команд и `open_app` ограничены `workspace` и `extraRoots`: наружу через `..` или симлинки не выйти, сами корни разрешённых папок удалить или перезаписать нельзя. Управляемый Chrome отдельный, со своим профилем `browser-profile`, твой основной браузер и пароли он не трогает. Расширение внедряется только на `chat.deepseek.com` и обращается только к `http://127.0.0.1`.
+## Security
 
-`run_command` выполняет PowerShell 5.1 в рабочей папке, у команд есть таймаут и ограничение на размер вывода. Удаление непустой папки требует `recursive: true` и подтверждения. Прикрепление скриншотов к чату работает по возможности: если DeepSeek поменяет загрузку файлов, картинки всё равно останутся на диске.
+The bridge listens only on `127.0.0.1:17321` and checks the `X-Bridge-Token` header. The token lives locally in `config.json` and `extension\config.js`, both files are in `.gitignore`, so don't publish them. File operations and working folders for commands and `open_app` are confined to `workspace` and `extraRoots`: no getting out via `..` or symlinks, and the allowed root folders themselves can't be deleted or overwritten. The controlled Chrome is separate, with its own `browser-profile`, so your main browser and passwords stay untouched. The extension is injected only on `chat.deepseek.com` and only talks to `http://127.0.0.1`.
 
-## Если что-то не так
+`run_command` runs PowerShell 5.1 in the working folder; commands have a timeout and an output size limit. Deleting a non-empty folder needs `recursive: true` and confirmation. Attaching screenshots to the chat is best-effort: if DeepSeek changes its file upload, the images are still on disk.
 
-- Панели нет на странице. Проверь `chrome://extensions`: расширение загружено из папки `extension` и включено. Потом F5. Если правил файлы расширения, сначала «Обновить» на карточке.
-- «Мост недоступен». Запущен ли `start-bridge.cmd`, не закрыто ли его окно, не занят ли порт 17321. Если проект только что скачан и скрипт ни разу не запускался, `config.json` и `extension\config.js` ещё не созданы, это нормально.
-- Порт 17321 занят другим экземпляром PC Bridge. Значит, в другом окне уже висит мост со старым токеном. Закрой то окно и запусти снова.
-- SmartScreen ругается на установщик. Так и должно быть, он без подписи. «Подробнее» → «Выполнить в любом случае».
-- Не скачался Node.js. Проверь интернет и доступ к nodejs.org, либо поставь Node.js LTS с сайта и запусти `start-bridge.cmd` ещё раз.
-- Chrome не открылся. Проверь, что Google Chrome установлен, или открой `https://chat.deepseek.com` вручную.
-- Ярлык на рабочем столе не появился. Не критично, запускай `start-bridge.cmd` из папки проекта. Автосоздание можно выключить через `"createDesktopShortcut": false`.
-- После отправки ничего не происходит. Открой лог в панели PC Bridge. Если сообщение не ушло, обнови страницу.
-- DeepSeek долго думает, потом присылает вызов. Блоки рассуждений расширение не считает ответом, оно дождётся блока `pc`.
-- DeepSeek ответил текстом без вызова. Значит, задача закончена. В логе панели видно предпросмотр ответа и структуру блоков кода.
-- Скриншот не прикрепился. Картинка всё равно лежит в папке скриншотов.
-- Нужна другая рабочая папка или доступ к ещё одной. Поменяй `workspace` и/или добавь путь в `extraRoots`, перезапусти мост.
+## Troubleshooting
 
-## Структура
+- No panel on the page. Check `chrome://extensions`: the extension is loaded from the `extension` folder and enabled. Then F5. If you edited extension files, click “Reload” on its card first.
+- “Bridge unavailable”. Is `start-bridge.cmd` running, is its window still open, is port 17321 free? If you just cloned the project and never ran the script, `config.json` and `extension\config.js` don't exist yet — that's normal.
+- Port 17321 is taken by another PC Bridge instance. That means another window already has a bridge running with an old token. Close that window and start again.
+- SmartScreen complains about the installer. That's expected, it's unsigned. “More info” → “Run anyway”.
+- Node.js didn't download. Check your internet and access to nodejs.org, or install Node.js LTS from the site and run `start-bridge.cmd` again.
+- Chrome didn't open. Make sure Google Chrome is installed, or open `https://chat.deepseek.com` manually.
+- No desktop shortcut. No big deal, run `start-bridge.cmd` from the project folder. You can turn auto-creation off with `"createDesktopShortcut": false`.
+- Nothing happens after sending. Open the log in the PC Bridge panel. If the message didn't go out, refresh the page.
+- DeepSeek thinks for a while and then sends a call. The extension doesn't treat reasoning blocks as an answer; it waits for a `pc` block.
+- DeepSeek replied with text and no call. That means the task is done. The panel log shows a preview of the reply and the structure of code blocks.
+- Screenshot didn't attach. The image is still in the screenshots folder.
+- Need a different working folder or access to one more. Change `workspace` and/or add a path to `extraRoots`, restart the bridge.
+
+## Layout
 
 ```
-start-bridge.cmd          запуск в один клик
-config.example.json       пример config.json
-assets/pc-bridge.ico      иконка ярлыка
+start-bridge.cmd          one-click launcher
+config.example.json       example config.json
+assets/pc-bridge.ico      shortcut icon
 scripts/
-  init-config.js          создаёт и синхронизирует конфиги
-  launch.js               проверяет запущенный мост, стартует сервер, открывает чат
-  bootstrap-node.ps1      качает portable Node.js, если Node не установлен
+  init-config.js          creates and syncs configs
+  launch.js               checks for a running bridge, starts the server, opens the chat
+  bootstrap-node.ps1      downloads portable Node.js if Node isn't installed
 src/
-  server.js               HTTP-сервер, очередь задач, подтверждения
-  tools.js                проверка аргументов и выполнение инструментов
-  browser.js              управляемый Chrome
-  workspace.js            ограничение путей
-  config.js               загрузка config.json
-  state.js                файл состояния (подключалось ли расширение)
+  server.js               HTTP server, task queue, confirmations
+  tools.js                argument validation and tool execution
+  browser.js              controlled Chrome
+  workspace.js            path confinement
+  config.js               loads config.json
+  state.js                state file (whether the extension has connected)
 extension/
-  manifest.json           MV3, версия 1.4.2
-  background.js           запросы к мосту из фона
-  content-core.js         состояние и связь с фоном
-  content-dom.js          композер, разбор ответов, протокол
-  content-mask.js         скрытие служебных сообщений и плашки
-  content-ui.js           панель и окно подтверждения
-  content-agent.js        цикл агента, перехват Enter, проверка связи
-  icons/                  иконки
+  manifest.json           MV3, version 1.4.2
+  background.js           bridge requests from the background
+  content-core.js         state and background messaging
+  content-dom.js          composer, reply parsing, protocol
+  content-mask.js         hiding service messages and rendering chips
+  content-ui.js           panel and confirmation dialog
+  content-agent.js        agent loop, Enter interception, connection checks
+  icons/                  icons
 test/
-  smoke.js                тест моста (101 проверка)
-  e2e-extension.js        E2E расширения на mock-странице (129 проверок)
-  launcher.js             тест запуска в один клик (16 проверок)
+  smoke.js                bridge test (101 checks)
+  e2e-extension.js        extension E2E on a mock page (129 checks)
+  launcher.js             one-click launch test (16 checks)
 installer/
-  pc-bridge.iss           сценарий Inno Setup 6 (мастер на английском)
-  build.ps1               сборка установщика
-  stop-running.ps1        останавливает мост из папки установки перед обновлением
-  finish-info.txt         памятка про расширение на последней странице мастера
+  pc-bridge.iss           Inno Setup 6 script (English wizard)
+  build.ps1               builds the installer
+  stop-running.ps1        stops the bridge in the install folder before an update
+  finish-info.txt         extension reminder on the wizard's final page
 ```
 
-## Тесты и сборка установщика
+## Tests and building the installer
 
-Тесты гоняются обычным Node.js, без установки чего-либо ещё:
+Tests run on plain Node.js, nothing else to install:
 
 ```
 node test\smoke.js
@@ -136,12 +138,12 @@ node test\e2e-extension.js
 node test\launcher.js
 ```
 
-`smoke.js` проверяет мост целиком: HTTP, файлы, терминал, скриншоты, браузер. `e2e-extension.js` поднимает mock-страницу DeepSeek и гоняет на ней реальные файлы расширения, включая плашки, подтверждения, DSML и потерю связи. `launcher.js` проверяет однокликовый запуск и ошибки с занятым портом. Всё пишется во временные папки в `C:\Temp\opencode\`, твои файлы и профили не трогаются.
+`smoke.js` tests the bridge end to end: HTTP, files, terminal, screenshots, browser. `e2e-extension.js` spins up a mock DeepSeek page and runs the real extension files against it, covering chips, confirmations, DSML and losing the connection. `launcher.js` checks the one-click launch and the port-busy errors. Everything goes into temp folders under `C:\Temp\opencode\`, so your files and profiles aren't touched.
 
-Для сборки установщика нужен Inno Setup 6 (я собирал на 6.7.3) и Node.js 20+:
+Building the installer needs Inno Setup 6 (I built with 6.7.3) and Node.js 20+:
 
 ```
 powershell -ExecutionPolicy Bypass -File installer\build.ps1
 ```
 
-Если Inno Setup стоит не в стандартной папке, путь можно передать через `-IsccPath` или переменную `ISCC_PATH`. Скрипт сам кладёт в `build\` портативный `node.exe` (LTS) и `playwright-core`, собирает staging без секретов, тестов и личных файлов, а готовый EXE кладёт в `dist\PC-Bridge-Setup-<версия>.exe`. Версия берётся из `package.json`. В установщик попадают `start-bridge.cmd`, `src`, `scripts`, `extension` без `config.js`, `assets`, README, `config.example.json`, `package.json`, `package-lock.json`, `playwright-core` и `runtime\node\node.exe`. `config.json` и `extension\config.js` создаются уже на машине пользователя при первом запуске.
+If Inno Setup isn't in the default folder, pass the path via `-IsccPath` or the `ISCC_PATH` environment variable. The script downloads a portable `node.exe` (LTS) and `playwright-core` into `build\` itself, assembles a staging folder without secrets, tests or personal files, and writes the final EXE to `dist\PC-Bridge-Setup-<version>.exe`. The version comes from `package.json`. The installer bundles `start-bridge.cmd`, `src`, `scripts`, `extension` without `config.js`, `assets`, README, `config.example.json`, `package.json`, `package-lock.json`, `playwright-core` and `runtime\node\node.exe`. `config.json` and `extension\config.js` get created on the user's machine on first launch.
