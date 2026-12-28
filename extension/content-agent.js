@@ -608,6 +608,13 @@
     if (ok) {
       st.health = r.data;
       st.connected = true;
+      const ghInfo = r.data.github && typeof r.data.github === 'object' ? r.data.github : null;
+      if (ghInfo) {
+        const wasConfigured = st.githubConfigured;
+        st.githubConfigured = !!ghInfo.configured;
+        st.githubSelected = typeof ghInfo.selected_repo === 'string' ? ghInfo.selected_repo : '';
+        if (!wasConnected || wasConfigured !== st.githubConfigured) st.githubReposLoaded = false;
+      }
       if (!wasConnected) PCB.log('Мост на связи. Рабочая папка: ' + r.data.workspace, 'ok');
     } else {
       st.connected = false;
@@ -626,6 +633,9 @@
 
     PCB.updatePromptState();
     PCB.updateUI();
+    if (ok && !st.githubReposLoaded && !st.githubLoading && PCB.ui && typeof PCB.ui.loadGithubRepos === 'function') {
+      PCB.ui.loadGithubRepos();
+    }
     if (!st.contextDead) setTimeout(healthTick, PCB.HEALTH_INTERVAL_MS);
   }
 

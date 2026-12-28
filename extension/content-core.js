@@ -14,6 +14,11 @@
     'browser_open', 'browser_snapshot', 'browser_click', 'browser_fill', 'browser_press',
     'browser_tabs', 'browser_switch_tab', 'browser_close_tab', 'browser_screenshot',
     'screenshot_screen',
+    'github_list_repos', 'github_repo_info', 'github_list_dir', 'github_read_file',
+    'github_search_code', 'github_list_commits', 'github_list_branches',
+    'github_list_issues', 'github_get_issue', 'github_create_issue',
+    'github_write_file', 'github_delete_file', 'github_create_branch',
+    'github_create_pull_request',
   ];
 
   PCB.MAX_STEPS = 80;
@@ -60,6 +65,17 @@
     promptSending: false,
     promptOverrideUntil: 0,
     lastUrl: location.href,
+    githubConfigured: false,
+    githubSelected: '',
+    githubRepos: [],
+    githubReposLoaded: false,
+    githubLoading: false,
+    githubError: '',
+    githubAuth: null,
+    githubSettingsLoading: false,
+    githubSettingsMsg: '',
+    githubSettingsMsgType: '',
+    bridgeInfo: null,
   };
 
   PCB.sleep = (ms) => new Promise((r) => setTimeout(r, ms));

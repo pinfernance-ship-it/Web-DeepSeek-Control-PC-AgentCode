@@ -6,6 +6,15 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { ToolError } = require('./workspace');
 const { normalizeUrl, makeShotName } = require('./browser');
+const gh = require('./github');
+
+const GITHUB_TOOLS = [
+  'github_list_repos', 'github_repo_info', 'github_list_dir', 'github_read_file',
+  'github_search_code', 'github_list_commits', 'github_list_branches',
+  'github_list_issues', 'github_get_issue', 'github_create_issue',
+  'github_write_file', 'github_delete_file', 'github_create_branch',
+  'github_create_pull_request',
+];
 
 const TOOL_NAMES = [
   'list_dir', 'read_file', 'write_file', 'edit_file', 'search_text',
@@ -14,7 +23,41 @@ const TOOL_NAMES = [
   'browser_open', 'browser_snapshot', 'browser_click', 'browser_fill', 'browser_press',
   'browser_tabs', 'browser_switch_tab', 'browser_close_tab', 'browser_screenshot',
   'screenshot_screen',
+  ...GITHUB_TOOLS,
 ];
+
+function resolveGithubRepo(args, selectedRepo) {
+  let repo = args.repo;
+  if (repo === undefined || repo === null || repo === '') repo = selectedRepo;
+  if (typeof repo !== 'string' || !repo.trim()) {
+    throw new ToolError('Репозиторий GitHub не выбран. Выбери его в панели PC Bridge (раздел GitHub) или укажи repo: "owner/name".');
+  }
+  return gh.parseRepo(repo).full;
+}
+
+function ghText(value, fallback, name, { maxLen = 1000, allowEmpty = false } = {}) {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== 'string') throw new ToolError(`Параметр ${name} должен быть строкой.`);
+  if (!allowEmpty && !value.trim()) throw new ToolError(`Параметр ${name} не может быть пустым.`);
+  if (value.length > maxLen) throw new ToolError(`Параметр ${name} слишком длинный (${value.length} символов, максимум ${maxLen}).`);
+  return value;
+}
+
+function ghInt(value, fallback, name, { min = 1, max = 1_000_000 } = {}) {
+  if (value === undefined || value === null) return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) throw new ToolError(`Параметр ${name} должен быть целым числом в диапазоне ${min}..${max}.`);
+  return n;
+}
+
+function ghWriteApproval(tool, summary, detail, autoWrites) {
+  return { requiresApproval: !autoWrites, approval: autoWrites ? null : makeApproval(tool, summary, detail) };
+}
+
+function requireGithub(ctx) {
+  if (!ctx || !ctx.github) throw new ToolError('GitHub-клиент не инициализирован.');
+  return ctx.github;
+}
 
 const IGNORED_DIRS = new Set([
   '.git', 'node_modules', 'dist', 'build', '.next', '.nuxt', 'out', 'coverage',
@@ -518,6 +561,148 @@ function prepareTask(tool, rawArgs, opts) {
       throw new ToolError(`Неизвестный браузерный инструмент: ${tool}`);
     }
 
+    case 'github_list_repos': {
+      base.args = {};
+      return base;
+    }
+
+    case 'github_repo_info': {
+      base.args = { repo: resolveGithubRepo(args, opts.selectedRepo) };
+      return base;
+    }
+
+    case 'github_list_dir': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const p = gh.normalizeRepoPath(optionalString(args.path, '', 'path') || '', { allowRoot: true });
+      const ref = args.ref === undefined || args.ref === null || args.ref === '' ? '' : requiredString(args.ref, 'ref', { maxLen: 200 });
+      base.args = { repo, path: p || '.', ...(ref ? { ref } : {}) };
+      return base;
+    }
+
+    case 'github_read_file': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const p = gh.normalizeRepoPath(requiredString(args.path, 'path', { maxLen: 1000 }));
+      const ref = args.ref === undefined || args.ref === null || args.ref === '' ? '' : requiredString(args.ref, 'ref', { maxLen: 200 });
+      const start = optionalInt(args.start_line, 1, 'start_line', { min: 1, max: 10_000_000 });
+      const end = optionalInt(args.end_line, start + 249, 'end_line', { min: 1, max: 10_000_000 });
+      if (end < start) throw new ToolError('end_line должен быть не меньше start_line.');
+      base.args = { repo, path: p, start_line: start, end_line: end, ...(ref ? { ref } : {}) };
+      return base;
+    }
+
+    case 'github_search_code': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const query = requiredString(args.query, 'query', { maxLen: 200 });
+      base.args = { repo, query };
+      return base;
+    }
+
+    case 'github_list_commits': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const p = args.path === undefined || args.path === null || args.path === '' ? '' : gh.normalizeRepoPath(args.path, { allowRoot: true });
+      const ref = args.ref === undefined || args.ref === null || args.ref === '' ? '' : requiredString(args.ref, 'ref', { maxLen: 200 });
+      const limit = optionalInt(args.limit, 20, 'limit', { min: 1, max: 100 });
+      base.args = { repo, limit, ...(p ? { path: p } : {}), ...(ref ? { ref } : {}) };
+      return base;
+    }
+
+    case 'github_list_branches': {
+      base.args = { repo: resolveGithubRepo(args, opts.selectedRepo) };
+      return base;
+    }
+
+    case 'github_list_issues': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const state = optionalString(args.state, 'open', 'state') || 'open';
+      if (!['open', 'closed', 'all'].includes(state)) throw new ToolError('Параметр state должен быть "open", "closed" или "all".');
+      const limit = optionalInt(args.limit, 20, 'limit', { min: 1, max: 100 });
+      base.args = { repo, state, limit };
+      return base;
+    }
+
+    case 'github_get_issue': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      if (args.number === undefined || args.number === null) throw new ToolError('Параметр number обязателен (номер issue).');
+      const number = ghInt(args.number, 1, 'number', { min: 1, max: 10_000_000 });
+      base.args = { repo, number };
+      return base;
+    }
+
+    case 'github_create_issue': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const title = ghText(args.title, '', 'title', { maxLen: 256 }).trim();
+      const body = ghText(args.body, '', 'body', { maxLen: 60_000, allowEmpty: true });
+      let labels = [];
+      if (args.labels !== undefined && args.labels !== null) {
+        if (!Array.isArray(args.labels) || args.labels.some((x) => typeof x !== 'string')) throw new ToolError('Параметр labels должен быть массивом строк.');
+        if (args.labels.length > 20) throw new ToolError('Слишком много labels (максимум 20).');
+        labels = args.labels.map((x) => x.trim()).filter(Boolean);
+      }
+      base.args = { repo, title, body, labels };
+      Object.assign(base, ghWriteApproval(tool,
+        `Создать issue в ${repo}: «${clip(title, 120)}»`,
+        `repo: ${repo}\ntitle: ${title}\nlabels: ${labels.length ? labels.join(', ') : '(нет)'}\n\n${clip(body, 5000)}`,
+        autoWrites));
+      return base;
+    }
+
+    case 'github_write_file': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const p = gh.normalizeRepoPath(requiredString(args.path, 'path', { maxLen: 1000 }));
+      const content = requiredString(args.content, 'content', { allowEmpty: true, maxLen: 1_000_000 });
+      const message = ghText(args.message, '', 'message', { maxLen: 500, allowEmpty: true }).trim();
+      const branch = args.branch === undefined || args.branch === null || args.branch === '' ? '' : gh.validateBranchName(args.branch, 'branch');
+      const sha = args.sha === undefined || args.sha === null || args.sha === '' ? '' : requiredString(args.sha, 'sha', { maxLen: 100 });
+      base.args = { repo, path: p, content, ...(message ? { message } : {}), ...(branch ? { branch } : {}), ...(sha ? { sha } : {}) };
+      Object.assign(base, ghWriteApproval(tool,
+        `Записать файл в GitHub ${repo}: ${p}${branch ? ' (ветка ' + branch + ')' : ''}`,
+        `repo: ${repo}\npath: ${p}\nbranch: ${branch || '(ветка по умолчанию)'}\nmessage: ${message || '(автоматически)'}\nразмер: ${Buffer.byteLength(content, 'utf8')} байт, строк: ${countLines(content)}\n\n${clip(content, 6000)}`,
+        autoWrites));
+      return base;
+    }
+
+    case 'github_delete_file': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const p = gh.normalizeRepoPath(requiredString(args.path, 'path', { maxLen: 1000 }));
+      const message = ghText(args.message, '', 'message', { maxLen: 500, allowEmpty: true }).trim();
+      const branch = args.branch === undefined || args.branch === null || args.branch === '' ? '' : gh.validateBranchName(args.branch, 'branch');
+      const sha = args.sha === undefined || args.sha === null || args.sha === '' ? '' : requiredString(args.sha, 'sha', { maxLen: 100 });
+      base.args = { repo, path: p, ...(message ? { message } : {}), ...(branch ? { branch } : {}), ...(sha ? { sha } : {}) };
+      Object.assign(base, ghWriteApproval(tool,
+        `Удалить файл в GitHub ${repo}: ${p}${branch ? ' (ветка ' + branch + ')' : ''}`,
+        `repo: ${repo}\npath: ${p}\nbranch: ${branch || '(ветка по умолчанию)'}\nmessage: ${message || '(автоматически)'}`,
+        autoWrites));
+      return base;
+    }
+
+    case 'github_create_branch': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const branch = gh.validateBranchName(requiredString(args.branch, 'branch', { maxLen: 200 }), 'branch');
+      const from = args.from === undefined || args.from === null || args.from === '' ? '' : gh.validateBranchName(args.from, 'from');
+      base.args = { repo, branch, ...(from ? { from } : {}) };
+      Object.assign(base, ghWriteApproval(tool,
+        `Создать ветку ${branch} в ${repo}${from ? ' от ' + from : ''}`,
+        `repo: ${repo}\nbranch: ${branch}\nfrom: ${from || '(ветка по умолчанию)'}`,
+        autoWrites));
+      return base;
+    }
+
+    case 'github_create_pull_request': {
+      const repo = resolveGithubRepo(args, opts.selectedRepo);
+      const title = ghText(args.title, '', 'title', { maxLen: 256 }).trim();
+      let head = ghText(args.head, '', 'head', { maxLen: 200 }).trim().replace(/^refs\/heads\//, '');
+      if (!/^[A-Za-z0-9_.\/-]+$/.test(head) || head.includes('..')) throw new ToolError('Некорректное имя ветки в head.');
+      const baseName = args.base === undefined || args.base === null || args.base === '' ? '' : gh.validateBranchName(args.base, 'base');
+      const body = ghText(args.body, '', 'body', { maxLen: 60_000, allowEmpty: true });
+      const draft = optionalBool(args.draft, false);
+      base.args = { repo, title, head, body, draft, ...(baseName ? { base: baseName } : {}) };
+      Object.assign(base, ghWriteApproval(tool,
+        `Создать pull request в ${repo}: «${clip(title, 120)}» (${head} → ${baseName || 'ветка по умолчанию'})`,
+        `repo: ${repo}\nhead: ${head}\nbase: ${baseName || '(ветка по умолчанию)'}\ndraft: ${draft ? 'да' : 'нет'}\ntitle: ${title}\n\n${clip(body, 5000)}`,
+        autoWrites));
+      return base;
+    }
+
     default:
       throw new ToolError(`Неизвестный инструмент: ${tool}`);
   }
@@ -952,6 +1137,117 @@ async function executePlan(plan, ctx) {
       case 'browser_screenshot': {
         if (!browser) throw new ToolError('Браузерный менеджер не инициализирован.');
         const result = await browser.execute(plan.tool, plan.args);
+        return { ok: true, tool: plan.tool, result };
+      }
+
+      case 'github_list_repos': {
+        const github = requireGithub(ctx);
+        const all = await github.listRepos();
+        const limit = 60;
+        return {
+          ok: true,
+          tool: plan.tool,
+          result: {
+            total: all.length,
+            shown: Math.min(all.length, limit),
+            truncated: all.length > limit,
+            repos: all.slice(0, limit),
+          },
+        };
+      }
+
+      case 'github_repo_info': {
+        const github = requireGithub(ctx);
+        return { ok: true, tool: plan.tool, result: await github.getRepo(plan.args.repo) };
+      }
+
+      case 'github_list_dir': {
+        const github = requireGithub(ctx);
+        const dirArg = plan.args.path === '.' ? '' : plan.args.path;
+        return { ok: true, tool: plan.tool, result: await github.listDir(plan.args.repo, dirArg, plan.args.ref) };
+      }
+
+      case 'github_read_file': {
+        const github = requireGithub(ctx);
+        return {
+          ok: true,
+          tool: plan.tool,
+          result: await github.readFile(plan.args.repo, plan.args.path, {
+            ref: plan.args.ref,
+            start_line: plan.args.start_line,
+            end_line: plan.args.end_line,
+          }),
+        };
+      }
+
+      case 'github_search_code': {
+        const github = requireGithub(ctx);
+        return { ok: true, tool: plan.tool, result: await github.searchCode(plan.args.repo, plan.args.query) };
+      }
+
+      case 'github_list_commits': {
+        const github = requireGithub(ctx);
+        return { ok: true, tool: plan.tool, result: await github.listCommits(plan.args.repo, { path: plan.args.path, ref: plan.args.ref, limit: plan.args.limit }) };
+      }
+
+      case 'github_list_branches': {
+        const github = requireGithub(ctx);
+        return { ok: true, tool: plan.tool, result: await github.listBranches(plan.args.repo) };
+      }
+
+      case 'github_list_issues': {
+        const github = requireGithub(ctx);
+        return { ok: true, tool: plan.tool, result: await github.listIssues(plan.args.repo, { state: plan.args.state, limit: plan.args.limit }) };
+      }
+
+      case 'github_get_issue': {
+        const github = requireGithub(ctx);
+        return { ok: true, tool: plan.tool, result: await github.getIssue(plan.args.repo, plan.args.number) };
+      }
+
+      case 'github_create_issue': {
+        const github = requireGithub(ctx);
+        const result = await github.createIssue(plan.args.repo, { title: plan.args.title, body: plan.args.body, labels: plan.args.labels });
+        return { ok: true, tool: plan.tool, result };
+      }
+
+      case 'github_write_file': {
+        const github = requireGithub(ctx);
+        const result = await github.writeFile(plan.args.repo, {
+          path: plan.args.path,
+          content: plan.args.content,
+          message: plan.args.message,
+          branch: plan.args.branch,
+          sha: plan.args.sha,
+        });
+        return { ok: true, tool: plan.tool, result };
+      }
+
+      case 'github_delete_file': {
+        const github = requireGithub(ctx);
+        const result = await github.deleteFile(plan.args.repo, {
+          path: plan.args.path,
+          message: plan.args.message,
+          branch: plan.args.branch,
+          sha: plan.args.sha,
+        });
+        return { ok: true, tool: plan.tool, result };
+      }
+
+      case 'github_create_branch': {
+        const github = requireGithub(ctx);
+        return { ok: true, tool: plan.tool, result: await github.createBranch(plan.args.repo, { branch: plan.args.branch, from: plan.args.from }) };
+      }
+
+      case 'github_create_pull_request': {
+        const github = requireGithub(ctx);
+        const result = await github.createPullRequest(plan.args.repo, {
+          title: plan.args.title,
+          head: plan.args.head,
+          base: plan.args.base,
+          body: plan.args.body,
+          draft: plan.args.draft,
+        });
         return { ok: true, tool: plan.tool, result };
       }
 

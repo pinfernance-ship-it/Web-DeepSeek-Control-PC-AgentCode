@@ -31,7 +31,7 @@
     .title { font-weight: 600; font-size: 13px; letter-spacing: .2px; flex: 1; white-space: nowrap; }
     .iconbtn { background: transparent; border: 0; color: #9aa3b8; cursor: pointer; padding: 1px 7px; border-radius: 6px; font-size: 14px; line-height: 1.2; font-family: inherit; }
     .iconbtn:hover { background: #2a2f3d; color: #fff; }
-    .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px; }
+    .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px; max-height: calc(100vh - 132px); overflow-y: auto; }
     .meta { font-size: 12px; color: #9aa3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sw { display: flex; align-items: center; gap: 8px; cursor: pointer; position: relative; }
     .sw input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
@@ -46,6 +46,19 @@
     .section { border-top: 1px solid #262b38; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
     .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #7f879b; }
     .hint { font-size: 11px; color: #7f879b; line-height: 1.35; }
+    .hint.warn { color: #f3c35b; }
+    .hint.ok { color: #7fe0a8; }
+    .hint.err { color: #ff8a8a; }
+    .select { flex: 1; min-width: 0; background: #0f1116; color: #e7e9f0; border: 1px solid #2c3346; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px; cursor: pointer; color-scheme: dark; }
+    .select:disabled { opacity: .55; cursor: default; }
+    .btn.sq { flex: none; width: 34px; padding: 6px 0; }
+    .input { width: 100%; background: #0f1116; border: 1px solid #2c3346; color: #e7e9f0; border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12.5px; user-select: text; color-scheme: dark; }
+    .input:focus { outline: none; border-color: #4d6bfe; }
+    .input:disabled { opacity: .5; }
+    .set-section { display: flex; flex-direction: column; gap: 8px; }
+    .set-title { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #7f879b; }
+    .set-info { font-size: 12px; color: #c3c9d9; line-height: 1.5; white-space: pre-wrap; word-break: break-word; background: #0f1116; border: 1px solid #232836; border-radius: 8px; padding: 8px 10px; user-select: text; }
+    .set-link { color: #8fa3ff; }
     .status { font-size: 12px; color: #cfd4e2; background: #0f1116; border: 1px solid #232836; border-radius: 8px; padding: 6px 8px; min-height: 30px; word-break: break-word; }
     .status.busy { border-color: #3c4c8f; color: #c9d3ff; }
     .row { display: flex; gap: 6px; }
@@ -93,6 +106,7 @@
       <div class="head" id="head" title="Свернуть / развернуть">
         <span class="dot wait" id="dot"></span>
         <span class="title" id="title">PC Bridge</span>
+        <button type="button" class="iconbtn" id="settingsBtn" title="Настройки">⚙</button>
         <button type="button" class="iconbtn" id="collapseBtn" title="Свернуть / развернуть">—</button>
       </div>
       <div class="body">
@@ -105,6 +119,14 @@
           <div class="hint prompt-state none" id="promptState">Проверяю, есть ли промпт в чате…</div>
         </div>
         <div class="section">
+          <div class="section-title">GitHub</div>
+          <div class="row">
+            <select class="select" id="ghRepo" title="Репозиторий для github-инструментов"></select>
+            <button type="button" class="btn sq" id="ghRefresh" title="Обновить список репозиториев">⟳</button>
+          </div>
+          <div class="hint" id="ghHint">Проверяю GitHub…</div>
+        </div>
+        <div class="section">
           <div class="section-title">Автоподтверждение</div>
           <label class="sw" title="run_command и open_app выполняются без подтверждения">
             <input type="checkbox" id="autoTerminal"><span class="slider"></span><span class="lbl">Терминал и программы</span>
@@ -112,10 +134,10 @@
           <label class="sw" title="browser_open, browser_click, browser_fill, browser_press, browser_close_tab выполняются без подтверждения">
             <input type="checkbox" id="autoBrowser"><span class="slider"></span><span class="lbl">Браузер (действия)</span>
           </label>
-          <label class="sw" title="write_file и edit_file выполняются без подтверждения">
-            <input type="checkbox" id="autoWrites"><span class="slider"></span><span class="lbl">Запись и правка файлов</span>
+          <label class="sw" title="write_file, edit_file, copy_path, move_path, delete_path и изменения в GitHub (запись и удаление файлов, ветки, issues, pull request) выполняются без подтверждения">
+            <input type="checkbox" id="autoWrites"><span class="slider"></span><span class="lbl">Запись, правка и GitHub</span>
           </label>
-          <div class="hint">Чтение файлов, поиск, снимки страниц и экрана — всегда без спроса.</div>
+          <div class="hint">Чтение файлов, поиск, снимки страницы и экрана, чтение GitHub — всегда без спроса.</div>
         </div>
         <div class="status" id="status">Ожидание задачи</div>
         <div class="row">
@@ -138,6 +160,31 @@
         </div>
       </div>
     </div>
+    <div class="overlay hidden" id="settingsOverlay">
+      <div class="modal" role="dialog" aria-modal="true">
+        <div class="modal-head"><span class="warn">⚙</span><span class="modal-summary">Настройки</span></div>
+        <div class="modal-body">
+          <div class="set-section">
+            <div class="set-title">GitHub</div>
+            <div class="hint" id="setGhStatus">GitHub: проверяю…</div>
+            <input type="password" class="input" id="setGhToken" placeholder="Вставь токен GitHub: ghp_… или github_pat_…" autocomplete="off" spellcheck="false" />
+            <div class="row">
+              <button type="button" class="btn primary" id="setGhSave">Сохранить токен</button>
+              <button type="button" class="btn danger" id="setGhClear">Очистить</button>
+            </div>
+            <div class="hint" id="setGhMsg"></div>
+            <div class="hint">Токен хранится только в config.json на этом ПК и не попадает в чат. Нужны права Contents, Issues, Pull requests (Read and write) и Metadata (Read). <a class="set-link" href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer">Создать токен на GitHub</a></div>
+          </div>
+          <div class="set-section">
+            <div class="set-title">Мост</div>
+            <div class="set-info" id="setBridgeInfo">Нет данных о мосте.</div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" id="settingsClose">Закрыть</button>
+        </div>
+      </div>
+    </div>
   `;
 
   function buildUi() {
@@ -156,13 +203,17 @@
 
     const q = (id) => shadow.getElementById(id);
     const refs = {
-      panel: q('panel'), head: q('head'), dot: q('dot'), collapseBtn: q('collapseBtn'),
+      panel: q('panel'), head: q('head'), dot: q('dot'), collapseBtn: q('collapseBtn'), settingsBtn: q('settingsBtn'),
       meta: q('meta'), arm: q('arm'), armWrap: q('armWrap'),
       promptBtn: q('promptBtn'), promptState: q('promptState'),
+      ghRepo: q('ghRepo'), ghRefresh: q('ghRefresh'), ghHint: q('ghHint'),
       autoTerminal: q('autoTerminal'), autoBrowser: q('autoBrowser'), autoWrites: q('autoWrites'),
       status: q('status'), stopBtn: q('stopBtn'), clearBtn: q('clearBtn'), log: q('log'),
       overlay: q('overlay'), modalSummary: q('modalSummary'), modalDetail: q('modalDetail'),
       modalNote: q('modalNote'), allowBtn: q('allowBtn'), denyBtn: q('denyBtn'),
+      settingsOverlay: q('settingsOverlay'), settingsClose: q('settingsClose'),
+      setGhStatus: q('setGhStatus'), setGhToken: q('setGhToken'), setGhSave: q('setGhSave'),
+      setGhClear: q('setGhClear'), setGhMsg: q('setGhMsg'), setBridgeInfo: q('setBridgeInfo'),
     };
 
     (document.documentElement || document.body).appendChild(host);
@@ -230,6 +281,342 @@
     r.promptBtn.disabled = !canSendPrompt();
   }
 
+  /* ---------- GitHub и настройки ---------- */
+
+  function applyGithubSettings(settings) {
+    const st = PCB.state;
+    const g = settings && settings.github && typeof settings.github === 'object' ? settings.github : null;
+    if (!g) return;
+    st.githubAuth = g;
+    st.githubConfigured = !!g.configured;
+    if (typeof g.selected_repo === 'string') st.githubSelected = g.selected_repo;
+    if (st.health && typeof st.health === 'object') {
+      st.health.github = { configured: !!g.configured, source: g.source || '', selected_repo: st.githubSelected || '' };
+    }
+    if (settings) {
+      st.bridgeInfo = {
+        version: settings.version || '',
+        workspace: settings.workspace || '',
+        allowed_roots: Array.isArray(settings.allowed_roots) ? settings.allowed_roots : [],
+        screenshots_dir: settings.screenshots_dir || '',
+        browser_profile_dir: settings.browser_profile_dir || '',
+      };
+    }
+  }
+
+  function updateGithubUi() {
+    const ui = PCB.ui;
+    if (!ui || !ui.refs || !ui.refs.ghRepo) return;
+    const r = ui.refs;
+    const st = PCB.state;
+    const connected = !!(st.connected && !st.contextDead);
+    const repos = Array.isArray(st.githubRepos) ? st.githubRepos : [];
+    const sel = st.githubSelected || '';
+    const seen = new Set();
+
+    let placeholder;
+    if (!connected) placeholder = 'Нет связи с мостом';
+    else if (!st.githubReposLoaded) placeholder = st.githubLoading ? 'Загружаю список…' : 'Список не загружен';
+    else if (st.githubError) placeholder = 'Список недоступен';
+    else if (!st.githubConfigured) placeholder = 'Токен не задан';
+    else if (!repos.length) placeholder = 'Репозитории не найдены';
+    else placeholder = '— выбери репозиторий —';
+
+    const opts = [{ value: '', label: placeholder }];
+    if (sel && !repos.some((x) => x && x.full_name === sel)) {
+      opts.push({ value: sel, label: sel + ' (текущий)' });
+    }
+    for (const x of repos) {
+      if (!x || !x.full_name || seen.has(x.full_name)) continue;
+      seen.add(x.full_name);
+      opts.push({ value: x.full_name, label: x.full_name + (x.private ? ' (private)' : '') });
+    }
+    if (sel) seen.add(sel);
+
+    const sig = opts.map((o) => o.value + '\u0000' + o.label).join('\u0001');
+    if (r.ghRepo.getAttribute('data-sig') !== sig) {
+      r.ghRepo.textContent = '';
+      for (const o of opts) {
+        const el = document.createElement('option');
+        el.value = o.value;
+        el.textContent = o.label;
+        r.ghRepo.appendChild(el);
+      }
+      r.ghRepo.setAttribute('data-sig', sig);
+    }
+    r.ghRepo.value = sel && seen.has(sel) ? sel : '';
+    r.ghRepo.disabled = !connected || st.githubLoading || !st.githubConfigured;
+    r.ghRefresh.disabled = !connected || st.githubLoading;
+    r.ghRefresh.textContent = st.githubLoading ? '…' : '⟳';
+
+    let text;
+    let cls = '';
+    if (!connected) {
+      text = 'Мост недоступен — GitHub недоступен.';
+    } else if (st.githubLoading) {
+      text = 'Загружаю данные GitHub…';
+    } else if (st.githubError) {
+      text = st.githubError;
+      cls = 'err';
+    } else if (!st.githubReposLoaded) {
+      text = 'Список репозиториев ещё не загружен.';
+    } else if (!st.githubConfigured) {
+      text = 'Токен GitHub не задан — открой настройки (⚙) и вставь токен.';
+      cls = 'warn';
+    } else if (sel) {
+      text = 'Выбран ' + sel + ' — модель использует его в github-инструментах по умолчанию.';
+      cls = 'ok';
+    } else if (!repos.length) {
+      text = 'Токен принят, но доступных репозиториев нет.';
+      cls = 'warn';
+    } else {
+      text = 'Репозиторий не выбран — выбери его из списка, чтобы модель работала с ним без явного repo.';
+      cls = 'warn';
+    }
+    r.ghHint.textContent = text;
+    r.ghHint.className = 'hint' + (cls ? ' ' + cls : '');
+    r.ghHint.title = text;
+  }
+
+  async function loadGithubRepos(force) {
+    const st = PCB.state;
+    if (!st.connected || st.contextDead) {
+      updateGithubUi();
+      return;
+    }
+    if (st.githubLoading) return;
+    if (st.githubReposLoaded && !force) {
+      updateGithubUi();
+      return;
+    }
+    st.githubLoading = true;
+    st.githubError = '';
+    updateGithubUi();
+    const r = await PCB.bridgeApi('GET', '/api/github/repos');
+    st.githubLoading = false;
+    const d = r.data || {};
+    if (r.httpStatus === 200 && d.ok) {
+      st.githubConfigured = !!d.configured;
+      if (typeof d.selected_repo === 'string') st.githubSelected = d.selected_repo;
+      st.githubRepos = Array.isArray(d.repos) ? d.repos : [];
+      st.githubError = '';
+      if (st.health && typeof st.health === 'object') {
+        st.health.github = { configured: st.githubConfigured, source: d.source || '', selected_repo: st.githubSelected || '' };
+      }
+    } else {
+      st.githubError = d.error || ('Не удалось получить список репозиториев (HTTP ' + r.httpStatus + ').');
+      if (Array.isArray(d.repos)) st.githubRepos = d.repos;
+      if (typeof d.configured === 'boolean') st.githubConfigured = d.configured;
+    }
+    st.githubReposLoaded = true;
+    updateGithubUi();
+  }
+
+  async function onGithubRepoChange() {
+    const st = PCB.state;
+    const r = PCB.ui.refs;
+    const repo = r.ghRepo.value;
+    if (!repo || repo === st.githubSelected) {
+      updateGithubUi();
+      return;
+    }
+    if (st.githubLoading) return;
+    const prev = st.githubSelected;
+    st.githubLoading = true;
+    st.githubError = '';
+    updateGithubUi();
+    const res = await PCB.bridgeApi('POST', '/api/github/select', { repo });
+    st.githubLoading = false;
+    const d = res.data || {};
+    if (res.httpStatus === 200 && d.ok) {
+      st.githubSelected = d.selected_repo || repo;
+      if (st.health && typeof st.health === 'object') {
+        st.health.github = Object.assign({}, st.health.github || {}, { configured: true, selected_repo: st.githubSelected });
+      }
+      PCB.log('Репозиторий GitHub: ' + st.githubSelected, 'ok');
+      if (typeof PCB.updatePromptState === 'function') PCB.updatePromptState();
+    } else {
+      st.githubSelected = prev;
+      st.githubError = d.error || ('Не удалось выбрать репозиторий (HTTP ' + res.httpStatus + ').');
+      PCB.log('GitHub: ' + st.githubError, 'err');
+    }
+    updateGithubUi();
+  }
+
+  function renderSettings() {
+    const ui = PCB.ui;
+    if (!ui || !ui.refs || !ui.refs.setGhStatus) return;
+    const r = ui.refs;
+    const st = PCB.state;
+    const connected = !!(st.connected && !st.contextDead);
+    const g = st.githubAuth;
+    const env = !!(g && g.env_override);
+
+    let text;
+    let cls = '';
+    if (!connected) {
+      text = 'GitHub: мост недоступен.';
+    } else if (!g) {
+      text = st.githubSettingsLoading ? 'GitHub: проверяю…' : 'GitHub: нет данных.';
+    } else if (g.configured) {
+      const who = g.login ? 'аккаунт ' + g.login : 'аккаунт не подтверждён';
+      const src = g.source === 'env'
+        ? 'токен из переменной PC_BRIDGE_GITHUB_TOKEN'
+        : g.source === 'config'
+          ? 'токен из config.json'
+          : g.source === 'git'
+            ? 'токен из Git Credential Manager'
+            : 'токен найден';
+      text = 'GitHub: подключён — ' + who + ' (' + src + ').';
+      cls = g.error ? 'warn' : 'ok';
+      if (g.error) text += ' Ошибка: ' + g.error;
+    } else {
+      text = 'GitHub: токен не задан. Вставь токен ниже — он сохранится в config.json на этом ПК.';
+      cls = 'warn';
+    }
+    if (env) text += ' Сейчас действует токен из переменной окружения — она важнее config.json.';
+    r.setGhStatus.textContent = text;
+    r.setGhStatus.className = 'hint' + (cls ? ' ' + cls : '');
+
+    const busy = !!st.githubSettingsLoading;
+    r.setGhToken.disabled = busy || env;
+    r.setGhSave.disabled = busy || env || !connected;
+    r.setGhClear.disabled = busy || env || !connected || !(g && (g.source === 'config' || g.selected_repo));
+
+    const msg = st.githubSettingsMsg || '';
+    r.setGhMsg.textContent = msg;
+    r.setGhMsg.className = 'hint' + (st.githubSettingsMsgType ? ' ' + st.githubSettingsMsgType : '');
+
+    const bi = st.bridgeInfo;
+    if (bi) {
+      const roots = Array.isArray(bi.allowed_roots) ? bi.allowed_roots : [];
+      const lines = [
+        'Версия моста: ' + (bi.version || '—'),
+        'Рабочая папка: ' + (bi.workspace || '—'),
+        'Разрешённые папки:',
+        ...(roots.length ? roots.map((x) => '  • ' + x) : ['  —']),
+        'Скриншоты: ' + (bi.screenshots_dir || '—'),
+        'Профиль Chrome: ' + (bi.browser_profile_dir || '—'),
+      ];
+      r.setBridgeInfo.textContent = lines.join('\n');
+    } else {
+      r.setBridgeInfo.textContent = connected ? 'Загружаю данные о мосте…' : 'Мост недоступен.';
+    }
+  }
+
+  async function loadGithubSettings() {
+    const st = PCB.state;
+    if (!st.connected || st.contextDead) {
+      renderSettings();
+      return;
+    }
+    if (st.githubSettingsLoading) return;
+    st.githubSettingsLoading = true;
+    renderSettings();
+    const r = await PCB.bridgeApi('GET', '/api/settings');
+    st.githubSettingsLoading = false;
+    const d = r.data || {};
+    if (r.httpStatus === 200 && d.ok) {
+      applyGithubSettings(d);
+    } else {
+      st.githubSettingsMsg = d.error || ('Не удалось получить настройки (HTTP ' + r.httpStatus + ').');
+      st.githubSettingsMsgType = 'err';
+    }
+    renderSettings();
+  }
+
+  function openSettings() {
+    const r = PCB.ui.refs;
+    const st = PCB.state;
+    st.githubSettingsMsg = '';
+    st.githubSettingsMsgType = '';
+    r.setGhToken.value = '';
+    r.settingsOverlay.classList.remove('hidden');
+    renderSettings();
+    loadGithubSettings();
+  }
+
+  function closeSettings() {
+    const r = PCB.ui.refs;
+    r.settingsOverlay.classList.add('hidden');
+    r.setGhToken.value = '';
+  }
+
+  function setSettingsMsg(text, type) {
+    const st = PCB.state;
+    st.githubSettingsMsg = String(text || '');
+    st.githubSettingsMsgType = type || '';
+    renderSettings();
+  }
+
+  async function saveGithubToken() {
+    const st = PCB.state;
+    const r = PCB.ui.refs;
+    if (st.githubSettingsLoading) return;
+    const token = r.setGhToken.value.trim();
+    if (!token) {
+      setSettingsMsg('Вставь токен GitHub в поле выше.', 'err');
+      return;
+    }
+    if (/\s/.test(token)) {
+      setSettingsMsg('Токен не должен содержать пробелы — скопируй его целиком.', 'err');
+      return;
+    }
+    st.githubSettingsLoading = true;
+    st.githubSettingsMsg = 'Проверяю токен на GitHub…';
+    st.githubSettingsMsgType = '';
+    renderSettings();
+    const res = await PCB.bridgeApi('POST', '/api/settings/github', { token });
+    st.githubSettingsLoading = false;
+    const d = res.data || {};
+    if (res.httpStatus === 200 && d.ok) {
+      applyGithubSettings(d.settings);
+      r.setGhToken.value = '';
+      const who = d.login || (st.githubAuth && st.githubAuth.login) || '';
+      st.githubSettingsMsg = 'Токен сохранён' + (who ? ' (аккаунт ' + who + ')' : '') + '.'
+        + (d.env_override ? ' Но действует токен из переменной PC_BRIDGE_GITHUB_TOKEN — она важнее.' : '');
+      st.githubSettingsMsgType = d.env_override ? 'warn' : 'ok';
+      PCB.log('Токен GitHub сохранён' + (who ? ' (аккаунт ' + who + ')' : '') + '.', 'ok');
+      st.githubReposLoaded = false;
+      st.githubRepos = [];
+      renderSettings();
+      loadGithubRepos(true);
+    } else {
+      st.githubSettingsMsg = d.error || ('Не удалось сохранить токен (HTTP ' + res.httpStatus + ').');
+      st.githubSettingsMsgType = 'err';
+      renderSettings();
+    }
+  }
+
+  async function clearGithubToken() {
+    const st = PCB.state;
+    const r = PCB.ui.refs;
+    if (st.githubSettingsLoading) return;
+    st.githubSettingsLoading = true;
+    st.githubSettingsMsg = 'Удаляю токен…';
+    st.githubSettingsMsgType = '';
+    renderSettings();
+    const res = await PCB.bridgeApi('POST', '/api/settings/github', { clear: true });
+    st.githubSettingsLoading = false;
+    const d = res.data || {};
+    if (res.httpStatus === 200 && d.ok) {
+      applyGithubSettings(d.settings);
+      r.setGhToken.value = '';
+      st.githubSettingsMsg = 'Токен GitHub удалён из config.json.'
+        + (d.env_override ? ' Но действует токен из переменной PC_BRIDGE_GITHUB_TOKEN.' : ' Выбранный репозиторий сброшен.');
+      st.githubSettingsMsgType = d.env_override ? 'warn' : 'ok';
+      st.githubRepos = [];
+      st.githubReposLoaded = false;
+      PCB.log('Токен GitHub удалён из config.json.', 'info');
+      renderSettings();
+      loadGithubRepos(true);
+    } else {
+      st.githubSettingsMsg = d.error || ('Не удалось удалить токен (HTTP ' + res.httpStatus + ').');
+      st.githubSettingsMsgType = 'err';
+      renderSettings();
+    }
+  }
+
   function updateUI() {
     const ui = PCB.ui;
     if (!ui) return;
@@ -276,6 +663,9 @@
 
     r.panel.classList.toggle('collapsed', st.collapsed);
     r.collapseBtn.textContent = st.collapsed ? '+' : '—';
+
+    updateGithubUi();
+    if (r.settingsOverlay && !r.settingsOverlay.classList.contains('hidden')) renderSettings();
   }
 
   function showApproval(info) {
@@ -369,12 +759,45 @@
     r.denyBtn.addEventListener('click', () => {
       if (PCB.agent) PCB.agent.decideApproval(false);
     });
+
+    r.settingsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openSettings();
+    });
+    r.settingsClose.addEventListener('click', closeSettings);
+    r.setGhSave.addEventListener('click', () => { saveGithubToken(); });
+    r.setGhClear.addEventListener('click', () => { clearGithubToken(); });
+    r.setGhToken.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        saveGithubToken();
+      }
+    });
+    r.ghRepo.addEventListener('change', () => { onGithubRepoChange(); });
+    r.ghRefresh.addEventListener('click', (e) => {
+      e.stopPropagation();
+      loadGithubRepos(true);
+    });
   }
 
   PCB.onLog = appendLogLine;
   PCB.updateUI = updateUI;
   PCB.updatePromptState = updatePromptState;
-  PCB.ui = { refs: null, showApproval, hideApproval, setModalBusy };
+  PCB.ui = {
+    refs: null,
+    showApproval,
+    hideApproval,
+    setModalBusy,
+    updateGithubUi,
+    loadGithubRepos,
+    onGithubRepoChange,
+    renderSettings,
+    loadGithubSettings,
+    openSettings,
+    closeSettings,
+    saveGithubToken,
+    clearGithubToken,
+  };
   PCB.buildUi = () => {
     buildUi();
     bindUiEvents();

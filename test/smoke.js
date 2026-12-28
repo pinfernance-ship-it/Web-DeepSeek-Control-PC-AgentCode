@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const { startMockGithub, DEMO_REPO, PRIVATE_REPO } = require('./mock-github');
 
 const ROOT = path.resolve(__dirname, '..');
 const PORT = 17329;
@@ -17,6 +18,8 @@ const WS = path.join(TMP, 'workspace');
 const EXTRA = path.join(TMP, 'shared');
 const SHOTS = path.join(TMP, 'shots');
 const PROFILE = path.join(TMP, 'chrome-profile');
+const CONFIG_FILE = path.join(TMP, 'config-smoke.json');
+const GH_TOKEN = 'smoke-gh-token';
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 let passed = 0;
@@ -79,6 +82,13 @@ async function runTool(tool, args, { flags = {}, approve = null, label } = {}) {
   return t;
 }
 
+async function runToolFail(tool, args, flags = {}) {
+  const started = await startTool(tool, args, flags);
+  if (started.error) return started.error;
+  const t = await waitTask(started.id);
+  return t.result && t.result.ok === false ? t.result.error : '';
+}
+
 function mkFixtureFiles() {
   fs.rmSync(TMP, { recursive: true, force: true });
   fs.mkdirSync(path.join(WS, 'sub'), { recursive: true });
@@ -109,8 +119,20 @@ function startTestSite() {
 
 (async () => {
   mkFixtureFiles();
+  const stateFile = path.join(ROOT, '.pcbridge-state-' + PORT + '.json');
+  fs.rmSync(stateFile, { force: true });
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify({
+    port: PORT,
+    token: 'file-config-token-must-not-be-used',
+    workspace: WS,
+    extraRoots: [EXTRA],
+    screenshotsDir: SHOTS,
+    browserProfileDir: PROFILE,
+    githubRepo: '',
+  }, null, 2));
   const site = await startTestSite();
   const sitePort = site.address().port;
+  const ghMock = await startMockGithub({ tokens: [GH_TOKEN, 'smoke-gh-token-2'] });
 
   const env = {
     ...process.env,
@@ -121,6 +143,9 @@ function startTestSite() {
     PC_BRIDGE_SCREENSHOTS: SHOTS,
     PC_BRIDGE_BROWSER_PROFILE: PROFILE,
     PC_BRIDGE_CHROME: CHROME,
+    PC_BRIDGE_CONFIG_FILE: CONFIG_FILE,
+    PC_BRIDGE_GITHUB_API: ghMock.url,
+    PC_BRIDGE_GITHUB_TOKEN: GH_TOKEN,
   };
   const server = spawn(process.execPath, ['src/server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let serverLog = '';
@@ -151,8 +176,189 @@ function startTestSite() {
     });
     ok(badHost === 403, 'health с чужим Host → 403', badHost);
 
+    console.log('\n[GitHub: health / settings / выбор репозитория]');
+    ok(health.data.github && health.data.github.configured === true && health.data.github.source === 'env' && health.data.github.selected_repo === '', 'health сообщает о GitHub-токене из окружения и пустом выборе репозитория', health.data.github);
+    ok(!JSON.stringify(health.data).includes(GH_TOKEN) && !('githubToken' in health.data), 'health не раскрывает токен GitHub', health.data.github);
+
+    let ghRepos = await api('GET', '/api/github/repos');
+    ok(ghRepos.status === 200 && ghRepos.data.ok && ghRepos.data.configured === true && ghRepos.data.source === 'env' && ghRepos.data.login === 'pcbridge-tester', '/api/github/repos возвращает аккаунт GitHub', ghRepos.data);
+    ok(ghRepos.data.repos.length === 2 && ghRepos.data.repos.some((r) => r.full_name === DEMO_REPO) && ghRepos.data.repos.some((r) => r.full_name === PRIVATE_REPO && r.private === true), 'список репозиториев содержит оба репозитория (включая приватный)', ghRepos.data.repos);
+    ok(!JSON.stringify(ghRepos.data).includes(GH_TOKEN), '/api/github/repos не раскрывает токен');
+
+    let settingsRes = await api('GET', '/api/settings');
+    ok(settingsRes.data.ok && settingsRes.data.github.configured && settingsRes.data.github.source === 'env' && settingsRes.data.github.env_override === true && settingsRes.data.github.login === 'pcbridge-tester', 'настройки показывают GitHub из переменной окружения', settingsRes.data.github);
+    ok(settingsRes.data.version === '1.2.0' && settingsRes.data.workspace === WS && Array.isArray(settingsRes.data.allowed_roots) && settingsRes.data.allowed_roots.length === 2 && settingsRes.data.screenshots_dir === SHOTS && settingsRes.data.browser_profile_dir === PROFILE, 'настройки возвращают сведения о мосте', settingsRes.data);
+    ok(!JSON.stringify(settingsRes.data).includes(GH_TOKEN), '/api/settings не раскрывает токен');
+
+    const badTokenRes = await api('POST', '/api/settings/github', { token: 'wrong-token' });
+    ok(badTokenRes.status === 400 && badTokenRes.data.ok === false && /не принят/i.test(badTokenRes.data.error), 'неверный токен GitHub отклоняется при сохранении', badTokenRes.data);
+    ok(!JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).githubToken, 'неверный токен не записывается в config.json');
+
+    const emptyTokenRes = await api('POST', '/api/settings/github', { token: '   ' });
+    ok(emptyTokenRes.status === 400 && /Вставь токен/.test(emptyTokenRes.data.error), 'пустой токен GitHub отклоняется', emptyTokenRes.data);
+
+    const saveRes = await api('POST', '/api/settings/github', { token: 'smoke-gh-token-2' });
+    ok(saveRes.status === 200 && saveRes.data.ok && saveRes.data.saved === true && saveRes.data.login === 'pcbridge-tester' && saveRes.data.env_override === true, 'новый токен проверяется на GitHub и сохраняется (с пометкой о переменной окружения)', saveRes.data);
+    ok(saveRes.data.settings && saveRes.data.settings.github.source === 'env' && saveRes.data.settings.github.env_override === true, 'при заданной переменной окружения активен токен из неё', saveRes.data.settings && saveRes.data.settings.github);
+    let savedCfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    ok(savedCfg.githubToken === 'smoke-gh-token-2' && savedCfg.workspace === WS && Array.isArray(savedCfg.extraRoots) && savedCfg.extraRoots[0] === EXTRA, 'токен записан в config.json, остальные поля сохранены', { keys: Object.keys(savedCfg), workspace: savedCfg.workspace });
+
+    const clearRes = await api('POST', '/api/settings/github', { clear: true });
+    ok(clearRes.status === 200 && clearRes.data.ok && clearRes.data.cleared === true && clearRes.data.env_override === true && clearRes.data.settings.github.configured === true && clearRes.data.settings.github.source === 'env', 'очистка удаляет токен из config.json, но переменная окружения остаётся активной', clearRes.data);
+    savedCfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    ok(!('githubToken' in savedCfg) && savedCfg.workspace === WS, 'после очистки поле githubToken удалено из config.json');
+
+    const noRepo = await startTool('github_repo_info', {});
+    ok(noRepo.error && /не выбран/.test(noRepo.error), 'без выбранного репозитория github_repo_info просит repo', noRepo);
+
+    const selBadFmt = await api('POST', '/api/github/select', { repo: 'not a repo' });
+    ok(selBadFmt.status === 400 && /owner\/name/.test(selBadFmt.data.error), 'выбор репозитория с неверным форматом отклоняется', selBadFmt.data);
+    const selBad = await api('POST', '/api/github/select', { repo: 'pcbridge-tester/missing-repo' });
+    ok(selBad.status === 400 && selBad.data.ok === false && /404/.test(selBad.data.error), 'выбор несуществующего репозитория отклоняется', selBad.data);
+
+    const selRes = await api('POST', '/api/github/select', { repo: DEMO_REPO });
+    ok(selRes.status === 200 && selRes.data.ok && selRes.data.selected_repo === DEMO_REPO && selRes.data.repo.default_branch === 'main', '/api/github/select выбирает репозиторий', selRes.data);
+    const health2 = await api('GET', '/api/health');
+    ok(health2.data.github.selected_repo === DEMO_REPO, 'health показывает выбранный репозиторий', health2.data.github);
+    const afterSel = await api('GET', '/api/github/repos');
+    ok(afterSel.data.selected_repo === DEMO_REPO, '/api/github/repos возвращает выбранный репозиторий', afterSel.data.selected_repo);
+
+    console.log('\n[GitHub: инструменты чтения]');
+    let t;
+    t = await runTool('github_list_repos', {}, { label: 'github_list_repos' });
+    ok(t.result.ok && t.result.result.total === 2 && t.result.result.repos.some((r) => r.full_name === DEMO_REPO) && t.result.result.repos.some((r) => r.full_name === PRIVATE_REPO && r.private === true), 'github_list_repos возвращает репозитории', t.result);
+
+    t = await runTool('github_repo_info', { repo: PRIVATE_REPO }, { label: 'github_repo_info (repo явно)' });
+    ok(t.result.ok && t.result.result.repo === PRIVATE_REPO && t.result.result.private === true && t.result.result.default_branch === 'main', 'github_repo_info возвращает сведения о репозитории', t.result);
+
+    t = await runTool('github_repo_info', {}, { label: 'github_repo_info (выбранный)' });
+    ok(t.result.ok && t.result.result.repo === DEMO_REPO, 'github_repo_info без repo использует выбранный репозиторий', t.result);
+
+    t = await runTool('github_list_dir', { path: '.' }, { label: 'github_list_dir' });
+    ok(t.result.ok && t.result.result.entries.some((e) => e.includes('README.md')) && t.result.result.entries.some((e) => e.includes('src/')) && t.result.result.entries.some((e) => e.includes('docs/')), 'github_list_dir показывает корень репозитория', t.result);
+    ok(t.result.result.entries.findIndex((e) => e.includes('[dir]')) < t.result.result.entries.findIndex((e) => e.includes('[file]')), 'github_list_dir выводит папки раньше файлов', t.result.result.entries);
+
+    t = await runTool('github_list_dir', { path: 'src' }, { label: 'github_list_dir (src)' });
+    ok(t.result.ok && t.result.result.entries.length === 1 && t.result.result.entries[0].includes('app.js'), 'github_list_dir показывает вложенную папку', t.result);
+
+    t = await runTool('github_list_dir', { path: 'README.md' });
+    ok(t.result && t.result.ok === false && /Это файл, а не папка/.test(t.result.error), 'github_list_dir объясняет, если путь указывает на файл', t.result);
+
+    t = await runTool('github_read_file', { path: 'README.md' }, { label: 'github_read_file' });
+    ok(t.result.ok && t.result.result.content.includes('Hello from mock GitHub.') && t.result.result.total_lines === 3 && t.result.result.start_line === 1 && t.result.result.end_line === 3 && t.result.result.sha, 'github_read_file читает файл из репозитория', t.result);
+
+    t = await runTool('github_read_file', { path: 'src/app.js', start_line: 2, end_line: 3 }, { label: 'github_read_file (range)' });
+    ok(t.result.ok && t.result.result.content.includes("return 'world';") && !t.result.result.content.includes('function hello') && t.result.result.end_line === 3, 'github_read_file учитывает диапазон строк', t.result);
+
+    t = await runTool('github_read_file', { path: 'README.md', ref: 'develop' }, { label: 'github_read_file (ref)' });
+    ok(t.result.ok && t.result.result.ref === 'develop' && t.result.result.content.includes('Demo Repo'), 'github_read_file читает файл из указанной ветки', t.result);
+
+    t = await runTool('github_search_code', { query: 'hello' }, { label: 'github_search_code' });
+    ok(t.result.ok && t.result.result.results.some((r) => r.path === 'src/app.js') && t.result.result.results[0].fragments.length >= 1 && /hello/i.test(t.result.result.results[0].fragments[0]), 'github_search_code находит код в репозитории', t.result);
+
+    const searchBad = await runToolFail('github_search_code', { query: 'BADSEARCH' });
+    ok(/422/.test(searchBad) && /Упрости запрос/.test(searchBad), 'github_search_code объясняет ошибку 422 поиска', searchBad);
+
+    t = await runTool('github_list_commits', { limit: 5 }, { label: 'github_list_commits' });
+    ok(t.result.ok && t.result.result.commits.length === 2 && t.result.result.commits[0].message === 'Add hello function' && /^[0-9a-f]{7}$/.test(t.result.result.commits[0].sha), 'github_list_commits возвращает коммиты', t.result);
+    t = await runTool('github_list_commits', { path: 'README.md' }, { label: 'github_list_commits (path)' });
+    ok(t.result.ok && t.result.result.commits.length === 1 && t.result.result.commits[0].message === 'Initial commit', 'github_list_commits фильтрует по пути', t.result);
+
+    t = await runTool('github_list_branches', {}, { label: 'github_list_branches' });
+    ok(t.result.ok && t.result.result.branches.some((b) => b.name === 'main' && b.protected === true) && t.result.result.branches.some((b) => b.name === 'develop' && b.protected === false), 'github_list_branches возвращает ветки', t.result);
+
+    t = await runTool('github_list_issues', { state: 'all' }, { label: 'github_list_issues (all)' });
+    ok(t.result.ok && t.result.result.issues.length === 2 && t.result.result.issues.some((i) => i.number === 1 && i.labels.includes('bug')) && t.result.result.issues.some((i) => i.number === 2 && i.state === 'closed'), 'github_list_issues возвращает issues с метками', t.result);
+    t = await runTool('github_list_issues', {}, { label: 'github_list_issues (open)' });
+    ok(t.result.ok && t.result.result.issues.length === 1 && t.result.result.issues[0].number === 1, 'github_list_issues по умолчанию показывает только open', t.result);
+
+    t = await runTool('github_get_issue', { number: 1 }, { label: 'github_get_issue' });
+    ok(t.result.ok && t.result.result.title === 'First issue' && t.result.result.comments.length === 1 && t.result.result.comments[0].body === 'Looking into it.' && t.result.result.comments_total === 1, 'github_get_issue возвращает issue с комментариями', t.result);
+
+    const missingIssue = await runToolFail('github_get_issue', { number: 999 });
+    ok(/404/.test(missingIssue), 'github_get_issue сообщает о ненайденной issue', missingIssue);
+
+    console.log('\n[GitHub: изменения и подтверждения]');
+    const issuesBefore = ghMock.state.repos[DEMO_REPO].issues.length;
+    const askIssue = await startTool('github_create_issue', { title: 'Новая issue', body: 'Текст issue', labels: ['bug'] });
+    ok(askIssue.status === 'awaiting_approval' && askIssue.approval.summary.includes('Создать issue в ' + DEMO_REPO) && askIssue.approval.detail.includes('Новая issue') && askIssue.approval.detail.includes('bug'), 'github_create_issue просит подтверждение', askIssue);
+    ok(ghMock.state.repos[DEMO_REPO].issues.length === issuesBefore, 'до подтверждения issue не создана');
+    const deniedIssue = await decide(askIssue.id, false);
+    ok(deniedIssue.status === 'denied' && ghMock.state.repos[DEMO_REPO].issues.length === issuesBefore, 'отклонённая issue не создаётся', deniedIssue.status);
+    t = await runTool('github_create_issue', { title: 'Новая issue', body: 'Текст issue', labels: ['bug'] }, { approve: true, label: 'github_create_issue' });
+    ok(t.result.ok && t.result.result.number === 3 && t.result.result.title === 'Новая issue' && t.result.result.html_url.includes('/issues/3'), 'github_create_issue создаёт issue после подтверждения', t.result);
+    const createdIssue = ghMock.state.repos[DEMO_REPO].issues.find((i) => i.number === 3);
+    ok(createdIssue && createdIssue.body === 'Текст issue' && createdIssue.labels.includes('bug'), 'issue реально создана в GitHub (mock)');
+    t = await runTool('github_create_issue', { title: 'Авто-issue' }, { flags: { autoApproveWrites: true }, label: 'github_create_issue (auto)' });
+    ok(t.result.ok && t.result.result.number === 4, 'github_create_issue выполняется сразу при autoApproveWrites', t.result);
+
+    const askWrite = await startTool('github_write_file', { path: 'notes/new.txt', content: 'Привет\nмир\n', message: 'Add note' });
+    ok(askWrite.status === 'awaiting_approval' && askWrite.approval.summary.includes('Записать файл в GitHub ' + DEMO_REPO + ': notes/new.txt') && askWrite.approval.detail.includes('Привет'), 'github_write_file просит подтверждение и показывает содержимое', askWrite);
+    ok(!ghMock.state.repos[DEMO_REPO].branches.main.files['notes/new.txt'], 'до подтверждения файл в репозитории не записан');
+    t = await decide(askWrite.id, true);
+    t = await waitTask(t.id);
+    ok(t.result.ok && t.result.result.action === 'created' && t.result.result.path === 'notes/new.txt' && t.result.result.branch === null && /^[0-9a-f]{40}$/.test(t.result.result.commit_sha), 'github_write_file создаёт файл после подтверждения', t.result);
+    ok(t.result.result.lines === 3 && t.result.result.bytes > 0, 'github_write_file возвращает размер и число строк', t.result.result);
+    {
+      const br = ghMock.state.repos[DEMO_REPO].branches.main;
+      const text = ghMock.state.repos[DEMO_REPO].blobs[br.files['notes/new.txt']];
+      ok(text === 'Привет\nмир\n', 'файл реально записан в GitHub (mock) с UTF-8 содержимым', text);
+    }
+    t = await runTool('github_write_file', { path: 'notes/new.txt', content: 'Привет\nмир\nещё строка\n' }, { flags: { autoApproveWrites: true }, label: 'github_write_file (update auto)' });
+    ok(t.result.ok && t.result.result.action === 'updated', 'github_write_file обновляет существующий файл (sha подставляется автоматически)', t.result);
+    t = await runTool('github_read_file', { path: 'notes/new.txt' }, { label: 'github_read_file (после записи)' });
+    ok(t.result.ok && t.result.result.content.includes('ещё строка'), 'обновлённый файл читается из репозитория', t.result);
+
+    const askBranch = await startTool('github_create_branch', { branch: 'feature/test', from: 'main' });
+    ok(askBranch.status === 'awaiting_approval' && askBranch.approval.summary.includes('Создать ветку feature/test') && askBranch.approval.detail.includes('from: main'), 'github_create_branch просит подтверждение', askBranch);
+    ok(!ghMock.state.repos[DEMO_REPO].branches['feature/test'], 'до подтверждения ветка не создана');
+    t = await decide(askBranch.id, true);
+    t = await waitTask(t.id);
+    ok(t.result.ok && t.result.result.created === true && t.result.result.branch === 'feature/test' && t.result.result.from === 'main', 'github_create_branch создаёт ветку после подтверждения', t.result);
+    ok(!!ghMock.state.repos[DEMO_REPO].branches['feature/test'], 'ветка реально создана в GitHub (mock)');
+    const dupBranch = await runToolFail('github_create_branch', { branch: 'feature/test' }, { autoApproveWrites: true });
+    ok(/Ветка уже существует/.test(dupBranch), 'github_create_branch сообщает о существующей ветке', dupBranch);
+    t = await runTool('github_create_branch', { branch: 'feature/auto' }, { flags: { autoApproveWrites: true }, label: 'github_create_branch (auto)' });
+    ok(t.result.ok && t.result.result.from === 'main' && t.result.result.created === true, 'github_create_branch без from ветвится от основной ветки и работает при autoApproveWrites', t.result);
+
+    t = await runTool('github_write_file', { path: 'feature.txt', content: 'только в ветке\n', branch: 'feature/test', message: 'Add feature file' }, { flags: { autoApproveWrites: true }, label: 'github_write_file (branch)' });
+    ok(t.result.ok && t.result.result.action === 'created' && t.result.result.branch === 'feature/test', 'github_write_file пишет в указанную ветку', t.result);
+    {
+      const r = ghMock.state.repos[DEMO_REPO];
+      ok(!!r.branches['feature/test'].files['feature.txt'] && !r.branches.main.files['feature.txt'], 'файл появился только в ветке feature/test, не в main');
+    }
+    const askDel = await startTool('github_delete_file', { path: 'feature.txt', branch: 'feature/test' });
+    ok(askDel.status === 'awaiting_approval' && askDel.approval.summary.includes('Удалить файл в GitHub ' + DEMO_REPO + ': feature.txt'), 'github_delete_file просит подтверждение', askDel);
+    t = await decide(askDel.id, true);
+    t = await waitTask(t.id);
+    ok(t.result.ok && t.result.result.deleted === true && t.result.result.path === 'feature.txt' && t.result.result.branch === 'feature/test', 'github_delete_file удаляет файл после подтверждения', t.result);
+    {
+      const r = ghMock.state.repos[DEMO_REPO];
+      ok(!r.branches['feature/test'].files['feature.txt'] && !r.branches.main.files['feature.txt'], 'файл удалён из ветки feature/test');
+    }
+    const delMissing = await runToolFail('github_delete_file', { path: 'no-such-file.txt' }, { autoApproveWrites: true });
+    ok(/не найден/.test(delMissing), 'github_delete_file сообщает о ненайденном файле', delMissing);
+
+    const askPr = await startTool('github_create_pull_request', { title: 'Add feature', head: 'feature/test', body: 'Тело PR' });
+    ok(askPr.status === 'awaiting_approval' && askPr.approval.summary.includes('Создать pull request в ' + DEMO_REPO) && askPr.approval.detail.includes('head: feature/test') && askPr.approval.detail.includes('base: (ветка по умолчанию)'), 'github_create_pull_request просит подтверждение', askPr);
+    t = await decide(askPr.id, true);
+    t = await waitTask(t.id);
+    ok(t.result.ok && t.result.result.number === 5 && t.result.result.head === 'feature/test' && t.result.result.base === 'main' && t.result.result.state === 'open', 'github_create_pull_request создаёт PR после подтверждения (base по умолчанию — main)', t.result);
+    ok(ghMock.state.repos[DEMO_REPO].pulls.length === 1 && ghMock.state.repos[DEMO_REPO].pulls[0].body === 'Тело PR', 'PR реально создан в GitHub (mock)');
+    const dupPr = await runToolFail('github_create_pull_request', { title: 'Ещё раз', head: 'feature/test' }, { autoApproveWrites: true });
+    ok(/422/.test(dupPr) && /already exists/.test(dupPr), 'github_create_pull_request возвращает ошибку GitHub для дубликата PR', dupPr);
+    const badPr = await startTool('github_create_pull_request', { title: 'Плохая ветка', head: 'bad branch' });
+    ok(badPr.error && /head/.test(badPr.error), 'github_create_pull_request проверяет имя head', badPr);
+
+    const badReadPath = await startTool('github_read_file', { path: '../secret.txt' });
+    ok(badReadPath.error && /"\.\."/.test(badReadPath.error), 'github_read_file запрещает ".." в пути', badReadPath);
+    const badIssue = await startTool('github_create_issue', { title: '   ' });
+    ok(badIssue.error && /title/.test(badIssue.error), 'github_create_issue требует непустой title', badIssue);
+    const badWriteBranch = await startTool('github_write_file', { path: 'a.txt', content: 'x', branch: 'bad branch' });
+    ok(badWriteBranch.error && /Некорректное имя ветки/.test(badWriteBranch.error), 'github_write_file проверяет имя ветки', badWriteBranch);
+
     console.log('\n[Files]');
-    let t = await runTool('list_dir', { path: '.' }, { label: 'list_dir' });
+    t = await runTool('list_dir', { path: '.' }, { label: 'list_dir' });
     ok(t.result.ok && t.result.result.entries.some((e) => e.includes('hello.txt')) && t.result.result.entries.some((e) => e.includes('sub/')), 'list_dir показывает файлы и папки', t.result);
 
     t = await runTool('read_file', { path: 'hello.txt', start_line: 1, end_line: 10 }, { label: 'read_file' });
@@ -328,7 +534,9 @@ function startTestSite() {
     } catch { /* ignore */ }
   } finally {
     try { site.close(); } catch { /* ignore */ }
+    try { await ghMock.close(); } catch { /* ignore */ }
     await sleep(800);
     try { if (!server.killed) server.kill(); } catch { /* ignore */ }
+    try { fs.rmSync(stateFile, { force: true }); } catch { /* ignore */ }
   }
 })();

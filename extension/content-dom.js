@@ -615,7 +615,7 @@
 
   const PROTOCOL_MARKER_RE = /PC-BRIDGE\s*[—–-]\s*локальный агент/;
   const PROTOCOL_MARKER = '[PC-BRIDGE — локальный агент]';
-  const PROTOCOL_VERSION_LINE = 'Версия протокола PC Bridge: 4';
+  const PROTOCOL_VERSION_LINE = 'Версия протокола PC Bridge: 5';
 
   function protocolBodyLines() {
     const health = PCB.state.health || {};
@@ -625,6 +625,13 @@
     if (!roots.length) roots = [ws];
     const extraRoots = roots.filter((r) => r !== ws);
     const rootsLine = 'Разрешённые папки: ' + roots.join('; ') + '. Рабочая папка по умолчанию (workspace): ' + ws + ' — относительные пути в файловых инструментах и cwd отсчитываются от неё. Абсолютные пути разрешены, если они внутри любой из разрешённых папок' + (extraRoots.length ? ' (например, ' + extraRoots[0] + '\\...)' : '') + '; выходить за их пределы нельзя.';
+    const gh = health.github && typeof health.github === 'object' ? health.github : {};
+    const ghRepo = typeof gh.selected_repo === 'string' && gh.selected_repo.trim() ? gh.selected_repo.trim() : '';
+    const ghLine = gh.configured
+      ? 'GitHub: доступ настроен.' + (ghRepo
+        ? ' Выбранный в панели репозиторий по умолчанию: ' + ghRepo + '.'
+        : ' Репозиторий в панели пока не выбран — в github-инструментах указывай repo явно или попроси пользователя выбрать репозиторий.') + ' В github-инструментах repo необязателен, если репозиторий выбран в панели; его можно указать явно как "owner/name".'
+      : 'GitHub: доступ пока не настроен (нет токена). Если пользователь просит работу с GitHub, а инструмент вернёт ошибку про токен — попроси его открыть «Настройки» (⚙) в панели PC Bridge и вставить токен GitHub.';
     return [
       'Ты подключён к моему Windows-ПК через локальный мост PC Bridge и можешь выполнять действия на компьютере с помощью инструментов.',
       '',
@@ -646,6 +653,7 @@
       '7. Вызов инструмента возможен ТОЛЬКО через fenced-блок pc, как в правиле 1. Никогда не используй внутренние служебные форматы и токены (DSML, <|...|>, invoke, parameter, tool_calls, XML/HTML-теги) и не выводи теги  или  в тексте ответа. Если сомневаешься в формате — всё равно ответь ровно одним блоком pc.',
       '',
       rootsLine,
+      ghLine,
       'Скриншоты сохраняются в: ' + shots + '. При вызове screenshot_screen или browser_screenshot изображение по возможности прикрепляется к сообщению с результатом (тогда ты его видишь; в результате будет image_attached: true). Если прикрепление не удалось (image_attached: false) — используй путь к файлу.',
       'Команды run_command выполняются в Windows PowerShell 5.1; не запускай бесконечные и интерактивные команды, при необходимости указывай timeout_ms (максимум 600000).',
       '',
@@ -671,10 +679,24 @@
       '- browser_close_tab {"index":0} — закрыть вкладку (без index — активную).',
       '- browser_screenshot {"full_page":false} — скриншот активной вкладки.',
       '- screenshot_screen {"mode":"full"} — скриншот всего экрана Windows.',
+      '- github_list_repos {} — список репозиториев GitHub, доступных токену.',
+      '- github_repo_info {"repo":"owner/name"} — сведения о репозитории (ветка по умолчанию, права, описание).',
+      '- github_list_dir {"repo":"owner/name","path":".","ref":"main"} — файлы и папки в репозитории (ref необязателен; "." — корень).',
+      '- github_read_file {"repo":"owner/name","path":"README.md","ref":"main","start_line":1,"end_line":250} — прочитать файл из репозитория (до 300 строк / ~7000 символов за вызов; ref необязателен).',
+      '- github_search_code {"repo":"owner/name","query":"..."} — поиск кода в репозитории.',
+      '- github_list_commits {"repo":"owner/name","path":"...","ref":"main","limit":20} — последние коммиты (path и ref необязательны).',
+      '- github_list_branches {"repo":"owner/name"} — ветки репозитория.',
+      '- github_list_issues {"repo":"owner/name","state":"open","limit":20} — issues и pull requests (state: open, closed или all).',
+      '- github_get_issue {"repo":"owner/name","number":1} — issue с комментариями.',
+      '- github_create_issue {"repo":"owner/name","title":"...","body":"...","labels":[]} — создать issue (может требовать подтверждения).',
+      '- github_write_file {"repo":"owner/name","path":"...","content":"...","message":"...","branch":"..."} — создать или обновить файл в репозитории (коммит через GitHub API; branch по умолчанию — основная ветка; может требовать подтверждения).',
+      '- github_delete_file {"repo":"owner/name","path":"...","message":"...","branch":"..."} — удалить файл в репозитории (может требовать подтверждения).',
+      '- github_create_branch {"repo":"owner/name","branch":"new-branch","from":"main"} — создать ветку от from (по умолчанию от основной ветки; может требовать подтверждения).',
+      '- github_create_pull_request {"repo":"owner/name","title":"...","head":"branch","base":"main","body":"...","draft":false} — создать pull request из head в base (base по умолчанию — основная ветка; может требовать подтверждения).',
       '',
       'Важно:',
       '- ref из browser_snapshot действуют до следующего browser_snapshot или перехода на другую страницу.',
-      '- Часть действий может требовать подтверждения пользователя (если не включено автоподтверждение). Если пришла ошибка «Действие отклонено пользователем.» — не повторяй это действие, а предложи другой вариант или спроси пользователя.',
+      '- Часть действий может требовать подтверждения пользователя (если не включено автоподтверждение). Это относится и к изменениям в GitHub: github_write_file, github_delete_file, github_create_branch, github_create_issue, github_create_pull_request. Если пришла ошибка «Действие отклонено пользователем.» — не повторяй это действие, а предложи другой вариант или спроси пользователя.',
     ];
   }
 

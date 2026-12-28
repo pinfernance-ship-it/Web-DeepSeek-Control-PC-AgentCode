@@ -29,4 +29,15 @@ function markExtensionSeen(file) {
   } catch { /* не критично */ }
 }
 
-module.exports = { statePath, readState, markExtensionSeen };
+function setSelectedRepo(file, repo) {
+  const state = readState(file);
+  const value = String(repo || '').trim();
+  if (value) state.selectedRepo = value;
+  else delete state.selectedRepo;
+  try {
+    fs.writeFileSync(file, JSON.stringify(state, null, 2) + '\n', 'utf8');
+  } catch { /* не критично */ }
+  return value;
+}
+
+module.exports = { statePath, readState, markExtensionSeen, setSelectedRepo };

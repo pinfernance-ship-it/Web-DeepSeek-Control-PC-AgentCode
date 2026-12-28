@@ -52,6 +52,8 @@ if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
     maxResultChars: 10000,
     defaultCommandTimeoutMs: 120000,
     maxCommandTimeoutMs: 600000,
+    githubToken: '',
+    githubRepo: '',
   };
   writeJson(configPath, cfg);
   console.log('Создан config.json');

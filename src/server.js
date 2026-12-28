@@ -8,6 +8,7 @@ const config = require('./config');
 const { createWorkspace, ToolError } = require('./workspace');
 const tools = require('./tools');
 const { BrowserManager } = require('./browser');
+const { GitHubClient, isValidRepo, parseRepo } = require('./github');
 const state = require('./state');
 
 const stateFile = state.statePath(config.ROOT, config.port);
@@ -17,6 +18,17 @@ const browser = new BrowserManager({
   profileDir: config.browserProfileDir,
   screenshotsDir: config.screenshotsDir,
 });
+const github = new GitHubClient({
+  envToken: config.githubEnvToken,
+  configToken: config.githubConfigToken,
+  apiBase: config.githubApiBase,
+});
+
+const initialState = state.readState(stateFile);
+let selectedRepo = '';
+for (const candidate of [initialState.selectedRepo, config.githubRepo]) {
+  if (typeof candidate === 'string' && isValidRepo(candidate)) { selectedRepo = candidate.trim(); break; }
+}
 
 const tasks = new Map();
 const children = new Set();
@@ -60,6 +72,7 @@ function startTask(task) {
     workspace,
     config,
     browser,
+    github,
     registerChild: (c) => children.add(c),
     unregisterChild: (c) => children.delete(c),
   }).then((result) => {
@@ -90,6 +103,7 @@ function createTask(payload) {
   const plan = tools.prepareTask(tool, args, {
     workspace,
     config,
+    selectedRepo,
     autoApproveTerminal: payload.autoApproveTerminal === true,
     autoApproveBrowser: payload.autoApproveBrowser === true,
     autoApproveWrites: payload.autoApproveWrites === true,
@@ -217,6 +231,33 @@ function hostOk(req) {
   return host === `127.0.0.1:${config.port}` || host === `localhost:${config.port}`;
 }
 
+async function githubReposPayload() {
+  const ti = await github.resolveToken();
+  if (!ti.token) return { ok: true, configured: false, source: '', login: null, repos: [], selected_repo: selectedRepo };
+  try {
+    const [user, repos] = await Promise.all([github.getUser(), github.listRepos()]);
+    return { ok: true, configured: true, source: ti.source, login: user.login, repos, selected_repo: selectedRepo };
+  } catch (e) {
+    if (e instanceof ToolError) {
+      return { ok: false, configured: true, source: ti.source, error: e.message, repos: [], selected_repo: selectedRepo };
+    }
+    throw e;
+  }
+}
+
+async function settingsPayload() {
+  const info = await github.authInfo();
+  return {
+    ok: true,
+    version: '1.2.0',
+    workspace: workspace.display,
+    allowed_roots: workspace.roots,
+    screenshots_dir: config.screenshotsDir,
+    browser_profile_dir: config.browserProfileDir,
+    github: { ...info, selected_repo: selectedRepo, env_override: github.hasEnvToken },
+  };
+}
+
 function serveImage(res, url) {
   const name = String(url.searchParams.get('name') || '');
   if (!/^[A-Za-z0-9._-]+\.(png|jpe?g|webp)$/i.test(name)) {
@@ -264,6 +305,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (client === 'extension') state.markExtensionSeen(stateFile);
       }
+      const tokenInfo = await github.resolveToken();
       sendJson(res, 200, {
         ok: true,
         name: 'PC Bridge',
@@ -272,7 +314,67 @@ const server = http.createServer(async (req, res) => {
         allowed_roots: workspace.roots,
         screenshots_dir: config.screenshotsDir,
         browser_profile_dir: config.browserProfileDir,
+        github: {
+          configured: !!tokenInfo.token,
+          source: tokenInfo.source || '',
+          selected_repo: selectedRepo || '',
+        },
       });
+      return;
+    }
+
+    if (method === 'GET' && url.pathname === '/api/github/repos') {
+      sendJson(res, 200, await githubReposPayload());
+      return;
+    }
+
+    if (method === 'POST' && url.pathname === '/api/github/select') {
+      const body = await readJson(req);
+      const repo = parseRepo(body.repo).full;
+      const ti = await github.resolveToken();
+      if (!ti.token) throw new ToolError('Токен GitHub не задан. Открой «Настройки» (⚙) в панели PC Bridge и вставь токен GitHub.');
+      const meta = await github.getRepo(repo);
+      selectedRepo = meta.repo;
+      state.setSelectedRepo(stateFile, selectedRepo);
+      log(`Выбран репозиторий GitHub: ${selectedRepo}`);
+      sendJson(res, 200, { ok: true, selected_repo: selectedRepo, repo: meta });
+      return;
+    }
+
+    if (method === 'GET' && url.pathname === '/api/settings') {
+      sendJson(res, 200, await settingsPayload());
+      return;
+    }
+
+    if (method === 'POST' && url.pathname === '/api/settings/github') {
+      const body = await readJson(req);
+      if (body.clear === true) {
+        config.writeGithubToken('');
+        github.setConfigToken('');
+        selectedRepo = '';
+        state.setSelectedRepo(stateFile, '');
+        log('Токен GitHub удалён из config.json.');
+        const payload = await settingsPayload();
+        sendJson(res, 200, { ok: true, cleared: true, env_override: github.hasEnvToken, settings: payload });
+        return;
+      }
+      if (typeof body.token !== 'string' || !body.token.trim()) throw new ToolError('Вставь токен GitHub.');
+      const token = body.token.trim();
+      if (token.length > 500 || /\s/.test(token)) throw new ToolError('Токен выглядит некорректно: проверь, что он скопирован целиком и без пробелов.');
+      let user;
+      try {
+        user = await github.verifyToken(token);
+      } catch (e) {
+        if (e instanceof ToolError) throw new ToolError('Токен GitHub не принят: ' + e.message);
+        throw e;
+      }
+      config.writeGithubToken(token);
+      github.setConfigToken(token);
+      log(github.hasEnvToken
+        ? `Токен GitHub сохранён в config.json (аккаунт ${user.login}), но сейчас действует токен из переменной PC_BRIDGE_GITHUB_TOKEN.`
+        : `Токен GitHub сохранён в config.json (аккаунт ${user.login}).`);
+      const payload = await settingsPayload();
+      sendJson(res, 200, { ok: true, saved: true, login: user.login, env_override: github.hasEnvToken, settings: payload });
       return;
     }
 
@@ -355,6 +457,7 @@ server.listen(config.port, '127.0.0.1', () => {
   console.log(`  Скриншоты:       ${config.screenshotsDir}`);
   console.log(`  Браузер Chrome:  ${config.chromePath}`);
   console.log(`  Профиль Chrome:  ${config.browserProfileDir}`);
+  console.log(`  GitHub:          ${selectedRepo ? 'репозиторий ' + selectedRepo : (config.githubTokenSource ? 'токен найден (' + (config.githubTokenSource === 'env' ? 'переменная окружения' : 'config.json') + ')' : 'токен не задан (вставляется в «Настройках» панели)')}`);
   console.log(`  Адрес:           http://127.0.0.1:${config.port} (только этот компьютер)`);
   console.log(`  Расширение:      ${path.join(config.ROOT, 'extension')}`);
   console.log('');

@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { chromium } = require('playwright-core');
+const { startMockGithub, DEMO_REPO, PRIVATE_REPO } = require('./mock-github');
 
 const ROOT = path.resolve(__dirname, '..');
 const EXT = path.join(ROOT, 'extension');
@@ -21,6 +22,9 @@ const WS = path.join(TMP, 'workspace');
 const EXTRA = path.join(TMP, 'extra');
 const SHOTS = path.join(TMP, 'shots');
 const PROFILE = path.join(TMP, 'mock-profile');
+const CONFIG_FILE = path.join(TMP, 'config-e2e.json');
+const STATE_FILE = path.join(ROOT, '.pcbridge-state-' + PORT + '.json');
+const GH_TOKEN = 'e2e-gh-token-2';
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -341,8 +345,19 @@ function parseResultMessage(text) {
   fs.writeFileSync(path.join(WS, 'docs', 'readme.txt'), 'заметка\n', 'utf8');
   fs.writeFileSync(path.join(EXTRA, 'extra.txt'), 'внешний файл\n', 'utf8');
 
+  fs.rmSync(STATE_FILE, { force: true });
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify({
+    port: PORT,
+    token: 'file-config-token-must-not-be-used',
+    workspace: WS,
+    extraRoots: [EXTRA],
+    screenshotsDir: SHOTS,
+    browserProfileDir: path.join(TMP, 'bridge-browser-profile'),
+    githubRepo: '',
+  }, null, 2));
   const site = await startMockSite();
   const siteUrl = `http://127.0.0.1:${site.address().port}/`;
+  const ghMock = await startMockGithub({ tokens: [GH_TOKEN] });
 
   const env = {
     ...process.env,
@@ -353,7 +368,11 @@ function parseResultMessage(text) {
     PC_BRIDGE_SCREENSHOTS: SHOTS,
     PC_BRIDGE_BROWSER_PROFILE: path.join(TMP, 'bridge-browser-profile'),
     PC_BRIDGE_CHROME: CHROME,
+    PC_BRIDGE_CONFIG_FILE: CONFIG_FILE,
+    PC_BRIDGE_GITHUB_API: ghMock.url,
   };
+  delete env.PC_BRIDGE_GITHUB_TOKEN;
+  delete env.PC_BRIDGE_GITHUB_REPO;
   const server = spawn(process.execPath, ['src/server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let serverLog = '';
   server.stdout.setEncoding('utf8');
@@ -426,6 +445,8 @@ function parseResultMessage(text) {
     const ui = () => page.evaluate(() => {
       const r = document.getElementById('pc-bridge-host').shadowRoot;
       const logLines = Array.from(r.querySelectorAll('.log-line')).map((l) => l.querySelector('.log-text').textContent);
+      const ghSel = r.getElementById('ghRepo');
+      const ghOptions = Array.from(ghSel.options).map((o) => ({ value: o.value, label: o.textContent }));
       return {
         meta: r.getElementById('meta').textContent,
         status: r.getElementById('status').textContent,
@@ -441,6 +462,23 @@ function parseResultMessage(text) {
         promptBtnText: r.getElementById('promptBtn').textContent,
         logText: logLines.join('\n'),
         logLines,
+        panelCollapsed: r.getElementById('panel').classList.contains('collapsed'),
+        ghRepoValue: ghSel.value,
+        ghDisabled: ghSel.disabled,
+        ghOptions,
+        ghHint: r.getElementById('ghHint').textContent,
+        ghHintClass: r.getElementById('ghHint').className,
+        ghRefreshDisabled: r.getElementById('ghRefresh').disabled,
+        settingsHidden: r.getElementById('settingsOverlay').classList.contains('hidden'),
+        setGhStatus: r.getElementById('setGhStatus').textContent,
+        setGhStatusClass: r.getElementById('setGhStatus').className,
+        setGhTokenDisabled: r.getElementById('setGhToken').disabled,
+        setGhTokenValue: r.getElementById('setGhToken').value,
+        setGhSaveDisabled: r.getElementById('setGhSave').disabled,
+        setGhClearDisabled: r.getElementById('setGhClear').disabled,
+        setGhMsg: r.getElementById('setGhMsg').textContent,
+        setGhMsgClass: r.getElementById('setGhMsg').className,
+        setBridgeInfo: r.getElementById('setBridgeInfo').textContent,
       };
     });
     const clickUi = (id) => page.evaluate((id) => {
@@ -449,6 +487,18 @@ function parseResultMessage(text) {
       if (!el) throw new Error('Нет элемента ' + id);
       el.click();
     }, id);
+    const setTokenInput = (value) => page.evaluate((v) => {
+      const r = document.getElementById('pc-bridge-host').shadowRoot;
+      const inp = r.getElementById('setGhToken');
+      inp.value = v;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+    const selectRepo = (repo) => page.evaluate((v) => {
+      const r = document.getElementById('pc-bridge-host').shadowRoot;
+      const s = r.getElementById('ghRepo');
+      s.value = v;
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    }, repo);
     const mock = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__mock.sent)));
     const chatVisual = () => page.evaluate(() => {
       const messages = document.getElementById('messages');
@@ -510,6 +560,10 @@ function parseResultMessage(text) {
     ok(u.overlayHidden === true, 'модалка подтверждения скрыта', u.overlayHidden);
     ok(u.promptState.includes('Промпта в чате нет') && u.promptBtnDisabled === false, 'без промпта в чате панель предлагает его отправить', u.promptState);
     ok(u.promptBtnText === 'Отправить системный промпт', 'в панели есть кнопка отправки системного промпта', u.promptBtnText);
+    await waitFor(async () => (await ui()).ghHint.includes('Токен GitHub не задан'), 8000, 'github hint without token');
+    u = await ui();
+    ok(u.ghDisabled === true && u.ghRefreshDisabled === false && u.ghOptions.length === 1 && u.ghOptions[0].label === 'Токен не задан', 'панель GitHub: без токена выбор репозитория заблокирован с заглушкой', { disabled: u.ghDisabled, refresh: u.ghRefreshDisabled, options: u.ghOptions });
+    ok(u.ghHintClass.includes('warn'), 'подсказка GitHub выделена как предупреждение', u.ghHintClass);
 
     /* ---------- Пауза перед отправкой результата: формула и константы ---------- */
     console.log('\n[Пауза перед отправкой результата: формула]');
@@ -556,12 +610,15 @@ function parseResultMessage(text) {
     await waitFor(async () => (await mock()).length >= 1, 8000, 'prompt message sent');
     let sent = await mock();
     ok(sent.length === 1, 'промпт ушёл ровно одним сообщением', sent.length);
-    ok(sent[0].text.startsWith('[PC-BRIDGE — локальный агент]') && sent[0].text.includes('Версия протокола PC Bridge: 4'), 'промпт начинается с маркера и версии протокола', sent[0].text.slice(0, 200));
+    ok(sent[0].text.startsWith('[PC-BRIDGE — локальный агент]') && sent[0].text.includes('Версия протокола PC Bridge: 5'), 'промпт начинается с маркера и версии протокола', sent[0].text.slice(0, 200));
     ok(sent[0].text.includes('без служебных пометок') && sent[0].text.includes('каждое следующее сообщение пользователя'), 'промпт говорит, что задачи приходят обычными сообщениями', sent[0].text.slice(0, 400));
     ok(sent[0].text.includes('«Готов»') && /list_dir/.test(sent[0].text) && /run_command/.test(sent[0].text) && /screenshot_screen/.test(sent[0].text), 'в промпте есть просьба ответить «Готов» и описание инструментов', sent[0].text.slice(0, 300));
     ok(/find_files/.test(sent[0].text) && /copy_path/.test(sent[0].text) && /move_path/.test(sent[0].text) && /delete_path/.test(sent[0].text), 'в промпте описаны новые файловые инструменты', sent[0].text.slice(0, 500));
     ok(sent[0].text.includes(WS), 'в промпте указана рабочая папка', WS);
     ok(sent[0].text.includes(EXTRA) && /Разрешённые папки/.test(sent[0].text), 'в промпте перечислены все разрешённые папки', sent[0].text.match(/Разрешённые папки:[^\n]*/));
+    ok(sent[0].text.includes('GitHub: доступ пока не настроен') && /github_read_file/.test(sent[0].text) && /github_create_pull_request/.test(sent[0].text) && /github_write_file/.test(sent[0].text), 'в промпте есть статус GitHub и описание github-инструментов', sent[0].text.match(/GitHub:[^\n]*/));
+    ok(sent[0].text.includes('«Настройки» (⚙)') && /github_list_repos/.test(sent[0].text) && /github_list_commits/.test(sent[0].text) && /github_search_code/.test(sent[0].text) && /github_create_issue/.test(sent[0].text), 'в промпте перечислены остальные github-инструменты и подсказка про настройки', sent[0].text.slice(-1600));
+    ok(/github_write_file, github_delete_file, github_create_branch, github_create_issue, github_create_pull_request/.test(sent[0].text), 'в промпте сказано, какие действия GitHub требуют подтверждения', sent[0].text.slice(-900));
     ok(!sent[0].text.startsWith('черновик'), 'черновик не попал в сообщение с промптом');
     await waitFor(async () => {
       const x = await ui();
@@ -996,6 +1053,120 @@ function parseResultMessage(text) {
     stored = await page.evaluate(() => window.__pcStore.pcb_auto_terminal);
     ok(stored === false, 'автоподтверждение терминала выключено обратно', stored);
 
+    /* ---------- Сценарий GitHub: настройки, токен, выбор репозитория ---------- */
+    console.log('\n[Сценарий GitHub: настройки, токен, выбор репозитория]');
+    await page.evaluate(() => { window.__mock.replyQueue.length = 0; });
+    u = await ui();
+    ok(u.settingsHidden === true, 'окно настроек изначально скрыто', u.settingsHidden);
+
+    await clickUi('settingsBtn');
+    await waitFor(async () => {
+      const x = await ui();
+      return x.settingsHidden === false && x.setGhStatus.includes('токен не задан') && x.setBridgeInfo.includes('Версия моста: 1.2.0');
+    }, 8000, 'settings modal opened');
+    u = await ui();
+    ok(u.panelCollapsed === false, 'клик по шестерёнке открывает настройки и не сворачивает панель', u.panelCollapsed);
+    ok(u.setGhStatus.includes('токен не задан') && u.setGhStatusClass.includes('warn'), 'настройки: статус GitHub — токен не задан', u.setGhStatus);
+    ok(u.setGhTokenDisabled === false && u.setGhSaveDisabled === false && u.setGhClearDisabled === true, 'настройки: поле токена и «Сохранить» доступны, «Очистить» недоступна', { token: u.setGhTokenDisabled, save: u.setGhSaveDisabled, clear: u.setGhClearDisabled });
+    ok(u.setBridgeInfo.includes('Версия моста: 1.2.0') && u.setBridgeInfo.includes(WS) && u.setBridgeInfo.includes(EXTRA) && u.setBridgeInfo.includes('Скриншоты: ' + SHOTS) && u.setBridgeInfo.includes('Профиль Chrome: ' + path.join(TMP, 'bridge-browser-profile')), 'настройки: показаны версия моста, папки, скриншоты и профиль Chrome', u.setBridgeInfo);
+
+    await setTokenInput('   ');
+    await clickUi('setGhSave');
+    await waitFor(async () => (await ui()).setGhMsg.includes('Вставь токен'), 3000, 'empty token message');
+    u = await ui();
+    ok(u.setGhMsgClass.includes('err'), 'настройки: пустой токен — сообщение об ошибке', u.setGhMsgClass);
+
+    await setTokenInput('wrong-e2e-token');
+    await clickUi('setGhSave');
+    await waitFor(async () => {
+      const x = await ui();
+      return x.setGhMsg.includes('не принят') && x.setGhSaveDisabled === false;
+    }, 8000, 'bad token rejected');
+    u = await ui();
+    ok(u.setGhMsg.includes('не принят') && u.setGhMsgClass.includes('err') && u.setGhStatus.includes('токен не задан'), 'настройки: неверный токен отклоняется с ошибкой, статус не меняется', u.setGhMsg);
+    ok(!JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).githubToken, 'настройки: неверный токен не записан в config.json');
+    ok(u.ghHint.includes('Токен GitHub не задан'), 'панель по-прежнему без токена после ошибки сохранения', u.ghHint);
+
+    await setTokenInput(GH_TOKEN);
+    await clickUi('setGhSave');
+    await waitFor(async () => {
+      const x = await ui();
+      return x.setGhMsg.includes('Токен сохранён') && x.setGhStatus.includes('pcbridge-tester') && x.setGhTokenValue === '';
+    }, 8000, 'token saved');
+    u = await ui();
+    ok(u.setGhMsg.includes('Токен сохранён') && u.setGhMsg.includes('pcbridge-tester') && u.setGhMsgClass.includes('ok'), 'настройки: токен сохранён, показан аккаунт', u.setGhMsg);
+    ok(u.setGhStatus.includes('подключён') && u.setGhStatus.includes('pcbridge-tester') && u.setGhStatus.includes('config.json') && u.setGhStatusClass.includes('ok'), 'настройки: статус GitHub обновился после сохранения', u.setGhStatus);
+    ok(u.setGhTokenDisabled === false && u.setGhSaveDisabled === false && u.setGhClearDisabled === false, 'настройки: после сохранения доступны все кнопки', { token: u.setGhTokenDisabled, save: u.setGhSaveDisabled, clear: u.setGhClearDisabled });
+    ok(JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).githubToken === GH_TOKEN, 'настройки: токен записан в config.json');
+    ok(u.logText.includes('Токен GitHub сохранён'), 'сохранение токена отражено в логе', u.logText.slice(-200));
+
+    await waitFor(async () => {
+      const x = await ui();
+      return x.ghDisabled === false && x.ghOptions.some((o) => o.value === DEMO_REPO);
+    }, 8000, 'repos loaded after token save');
+    u = await ui();
+    ok(u.ghOptions.some((o) => o.value === DEMO_REPO && o.label === DEMO_REPO) && u.ghOptions.some((o) => o.value === PRIVATE_REPO && o.label === PRIVATE_REPO + ' (private)'), 'панель: список репозиториев загрузился после сохранения токена', u.ghOptions);
+    ok(u.ghHint.includes('Репозиторий не выбран') && u.ghHintClass.includes('warn') && u.ghRepoValue === '', 'панель: подсказка просит выбрать репозиторий', u.ghHint);
+
+    await selectRepo(DEMO_REPO);
+    await waitFor(async () => {
+      const x = await ui();
+      return x.ghRepoValue === DEMO_REPO && x.ghHint.includes('Выбран ' + DEMO_REPO) && x.ghHintClass.includes('ok');
+    }, 8000, 'repo selected');
+    u = await ui();
+    ok(u.logText.includes('Репозиторий GitHub: ' + DEMO_REPO), 'выбор репозитория записан в лог', u.logText.slice(-200));
+    ok(JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')).selectedRepo === DEMO_REPO, 'выбранный репозиторий сохранён в state-файле');
+    await clickUi('settingsClose');
+    await waitFor(async () => (await ui()).settingsHidden === true, 3000, 'settings closed');
+    ok((await ui()).ghRepoValue === DEMO_REPO, 'после закрытия настроек репозиторий остаётся выбранным');
+
+    console.log('\n[Сценарий GitHub: инструменты через чат — чтение и подтверждение issue]');
+    await clickUi('arm');
+    ok((await ui()).arm === true, 'агент включён для GitHub-сценария');
+    const baseGh = (await mock()).length;
+    await queue([
+      pcReply('github_read_file', { path: 'README.md' }, 'Читаю README из выбранного репозитория.'),
+      pcReply('github_create_issue', { title: 'Issue from chat', body: 'Создано через PC Bridge' }, 'Создам issue.'),
+      finalReply('README прочитан, issue создана.'),
+    ]);
+    await sendTaskByEnter('Прочитай README из GitHub и создай issue');
+    await waitFor(async () => (await mock()).length >= baseGh + 1, 8000, 'task GH sent');
+    sent = await mock();
+    ok(sent[baseGh].text === 'Прочитай README из GitHub и создай issue', 'задача GitHub ушла в чат без служебной приписки', sent[baseGh].text);
+    await waitFor(async () => (await mock()).length >= baseGh + 2, 15000, 'GH read result sent');
+    sent = await mock();
+    const rGh1 = parseResultMessage(sent[baseGh + 1].text);
+    ok(rGh1 && rGh1.seq === 1 && rGh1.json.ok === true && rGh1.json.tool === 'github_read_file' && rGh1.json.result.repo === DEMO_REPO && rGh1.json.result.content.includes('Hello from mock GitHub.'), 'github_read_file через чат читает файл выбранного репозитория', sent[baseGh + 1].text.slice(0, 400));
+    await waitFor(async () => {
+      const v = await chatVisual();
+      return v.badges.some((b) => b.tool === 'github_read_file' && b.shown && b.args === 'README.md');
+    }, 8000, 'github_read_file badge');
+    const visGh = await chatVisual();
+    ok(visGh.badges.some((b) => b.tool === 'github_read_file' && b.args === 'README.md'), 'вызов github_read_file без repo показан плашкой с путём', visGh.badges.slice(-3));
+    ok(!visGh.chatText.includes('"tool":"github_read_file"') && !visGh.chatText.includes('"path":"README.md"'), 'JSON вызова github_read_file скрыт в чате', visGh.chatText.slice(-300));
+
+    await waitFor(async () => {
+      const x = await ui();
+      return x.overlayHidden === false && x.modalSummary.includes('Создать issue в ' + DEMO_REPO + ': «Issue from chat»');
+    }, 10000, 'approval modal for github_create_issue');
+    u = await ui();
+    ok(u.modalDetail.includes('repo: ' + DEMO_REPO) && u.modalDetail.includes('title: Issue from chat') && u.modalDetail.includes('Создано через PC Bridge'), 'в модалке подтверждения показаны детали GitHub issue', u.modalDetail);
+    ok(!ghMock.state.repos[DEMO_REPO].issues.some((i) => i.title === 'Issue from chat'), 'до подтверждения issue в GitHub (mock) не создана');
+    await clickUi('allowBtn');
+    await waitFor(async () => (await mock()).length >= baseGh + 3, 15000, 'GH issue result sent');
+    sent = await mock();
+    const rGh2 = parseResultMessage(sent[baseGh + 2].text);
+    ok(rGh2 && rGh2.seq === 2 && rGh2.json.ok === true && rGh2.json.tool === 'github_create_issue' && rGh2.json.result.number === 3 && rGh2.json.result.title === 'Issue from chat', 'github_create_issue через чат создаёт issue после подтверждения', sent[baseGh + 2].text.slice(0, 400));
+    ok(ghMock.state.repos[DEMO_REPO].issues.some((i) => i.number === 3 && i.title === 'Issue from chat' && i.body === 'Создано через PC Bridge'), 'issue реально создана в GitHub (mock) после нажатия «Разрешить»');
+    await waitFor(async () => {
+      const v = await chatVisual();
+      return v.badges.some((b) => b.tool === 'github_create_issue' && b.shown && b.args.includes('Issue from chat'));
+    }, 8000, 'github_create_issue badge');
+    await waitFor(async () => (await ui()).logLines.some((l) => l.includes('Финальный ответ: «README прочитан, issue создана.')), 20000, 'final after GitHub scenario');
+    await waitIdle('idle after GitHub scenario');
+    u = await ui();
+    ok(u.overlayHidden === true && u.stopDisabled === true && u.arm === true, 'после GitHub-сценария агент ждёт задачу и включён', { overlay: u.overlayHidden, stop: u.stopDisabled, arm: u.arm });
+
     /* ---------- Сценарий G: после перезагрузки в чате нет промпта ---------- */
     console.log('\n[Сценарий G: после перезагрузки промпта в чате нет — полная инструкция в задаче]');
     await page.reload({ waitUntil: 'load' });
@@ -1007,6 +1178,12 @@ function parseResultMessage(text) {
     u = await ui();
     ok(u.promptState.includes('Промпта в чате нет') && u.promptBtnDisabled === false, 'после перезагрузки панель снова видит отсутствие промпта', u.promptState);
     ok(u.arm === false && u.armDisabled === false, 'после перезагрузки агент выключен, переключатель доступен', { arm: u.arm, armDisabled: u.armDisabled });
+    await waitFor(async () => {
+      const x = await ui();
+      return x.ghRepoValue === DEMO_REPO && x.ghHint.includes('Выбран ' + DEMO_REPO) && x.ghDisabled === false;
+    }, 8000, 'selected repo restored after reload');
+    u = await ui();
+    ok(u.ghOptions.some((o) => o.value === DEMO_REPO) && u.ghRepoValue === DEMO_REPO, 'после перезагрузки выбранный репозиторий восстановлен в панели', { v: u.ghRepoValue, options: u.ghOptions });
     await clickUi('arm');
     const baseG = (await mock()).length;
     await queue([
@@ -1018,6 +1195,7 @@ function parseResultMessage(text) {
     sent = await mock();
     ok(sent[baseG].text.startsWith('Покажи файлы после перезагрузки') && sent[baseG].text.includes('[PC-BRIDGE — локальный агент]'), 'без промпта в чате задача ушла с полной инструкцией', sent[baseG].text.slice(0, 200));
     ok(sent[baseG].text.includes(WS) && sent[baseG].text.includes('```pc'), 'в полной инструкции есть рабочая папка и пример блока pc');
+    ok(sent[baseG].text.includes('Версия протокола PC Bridge: 5') && sent[baseG].text.includes('GitHub: доступ настроен.') && sent[baseG].text.includes('Выбранный в панели репозиторий по умолчанию: ' + DEMO_REPO), 'полная инструкция в задаче содержит версию 5 и выбранный GitHub-репозиторий', sent[baseG].text.match(/GitHub:[^\n]*/));
     ok(!sent[baseG].text.includes('Работай по протоколу PC Bridge'), 'короткая отсылка не добавилась к полной инструкции');
     await waitFor(async () => {
       const v = await chatVisual();
@@ -1159,9 +1337,11 @@ function parseResultMessage(text) {
   } finally {
     try { if (context) await context.close(); } catch { /* ignore */ }
     try { site.close(); } catch { /* ignore */ }
+    try { await ghMock.close(); } catch { /* ignore */ }
     await sleep(500);
     try { server.kill(); } catch { /* ignore */ }
     await sleep(700);
     try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(STATE_FILE, { force: true }); } catch { /* ignore */ }
   }
 })();

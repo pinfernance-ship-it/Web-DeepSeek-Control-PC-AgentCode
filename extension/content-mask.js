@@ -303,6 +303,43 @@
         return a.full_page ? 'вся страница' : '';
       case 'screenshot_screen':
         return first('mode') || '';
+      case 'github_list_repos':
+      case 'github_repo_info':
+        return shortenText(first('repo'), 60);
+      case 'github_list_dir':
+      case 'github_read_file':
+      case 'github_write_file':
+      case 'github_delete_file': {
+        const r = shortenText(first('repo'), 40);
+        const p = shortenText(first('path'), 60) || '.';
+        return shortenText(r ? r + ' · ' + p : p, 110);
+      }
+      case 'github_search_code': {
+        const r = shortenText(first('repo'), 40);
+        const q = shortenText(first('query'), 50);
+        return shortenText(r ? r + ' · ' + q : q, 110);
+      }
+      case 'github_list_commits':
+      case 'github_list_branches':
+      case 'github_list_issues':
+        return shortenText(first('repo'), 60);
+      case 'github_get_issue': {
+        const n = first('number');
+        const r = shortenText(first('repo'), 40);
+        return shortenText(r ? r + (n ? ' · #' + n : '') : (n ? '#' + n : ''), 80);
+      }
+      case 'github_create_issue':
+      case 'github_create_pull_request': {
+        const r = shortenText(first('repo'), 40);
+        const t = shortenText(first('title'), 50);
+        const tail = t ? '«' + t + '»' : '';
+        return shortenText(r && tail ? r + ' · ' + tail : (r || tail), 110);
+      }
+      case 'github_create_branch': {
+        const r = shortenText(first('repo'), 40);
+        const b = shortenText(first('branch'), 40);
+        return shortenText(r && b ? r + ' · ' + b : (r || b), 110);
+      }
       default: {
         let j = '';
         try { j = JSON.stringify(a); } catch { j = ''; }
