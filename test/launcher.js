@@ -101,6 +101,7 @@ function request(method, urlPath, headers) {
     ok(!first.out.exited, 'первый запуск оставляет мост работать');
     ok(first.out.text.includes('PC Bridge запущен'), 'сервер запущен через лаунчер', first.out.text.slice(0, 500));
     ok(first.out.text.includes('Открытие Chrome отключено'), 'режим без открытия Chrome учтён');
+    ok(!first.out.text.includes('Расширение Chrome подключилось'), 'собственный опрос лаунчера не выдаётся за подключение расширения', first.out.text.slice(-500));
 
     const health = await request('GET', '/api/health', { 'X-Bridge-Token': TOKEN });
     ok(health.status === 200 && health.data && health.data.ok === true && health.data.name === 'PC Bridge', 'здоровье моста отвечает через лаунчер', health);

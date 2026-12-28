@@ -36,7 +36,7 @@ function probeHealth(timeoutMs) {
       port: config.port,
       path: '/api/health',
       method: 'GET',
-      headers: { 'X-Bridge-Token': config.token },
+      headers: { 'X-Bridge-Token': config.token, 'X-PC-Bridge-Client': 'launcher' },
       timeout: timeoutMs || 1500,
     }, (res) => {
       let raw = '';

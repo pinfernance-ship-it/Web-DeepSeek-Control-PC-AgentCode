@@ -255,13 +255,17 @@ const server = http.createServer(async (req, res) => {
     const method = req.method || 'GET';
 
     if (method === 'GET' && url.pathname === '/api/health') {
-      const now = Date.now();
-      if (now - lastHealthLog > 12000) {
-        log(firstHealthLogged ? 'Расширение Chrome снова на связи.' : 'Расширение Chrome подключилось.');
-        firstHealthLogged = true;
-        lastHealthLog = now;
+      const client = String(req.headers['x-pc-bridge-client'] || '');
+      // Собственный опрос лаунчера при старте не должен выглядеть как подключение расширения.
+      if (client !== 'launcher') {
+        const now = Date.now();
+        if (now - lastHealthLog > 12000) {
+          log(firstHealthLogged ? 'Расширение Chrome снова на связи.' : 'Расширение Chrome подключилось.');
+          firstHealthLogged = true;
+          lastHealthLog = now;
+        }
+        if (client === 'extension') state.markExtensionSeen(stateFile);
       }
-      if (req.headers['x-pc-bridge-client'] === 'extension') state.markExtensionSeen(stateFile);
       sendJson(res, 200, {
         ok: true,
         name: 'PC Bridge',

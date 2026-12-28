@@ -118,7 +118,7 @@ extension/
 test/
   smoke.js                тест моста (101 проверка)
   e2e-extension.js        E2E расширения на mock-странице (129 проверок)
-  launcher.js             тест запуска в один клик (15 проверок)
+  launcher.js             тест запуска в один клик (16 проверок)
 installer/
   pc-bridge.iss           сценарий Inno Setup 6 (мастер на английском)
   build.ps1               сборка установщика
