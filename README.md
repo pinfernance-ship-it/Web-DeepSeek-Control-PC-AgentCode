@@ -37,7 +37,7 @@ The extension panel itself is in Russian, so for the button names I'll give the 
 2. Optionally click “Send system prompt” («Отправить системный промпт»). The extension sends a single service message to the chat, DeepSeek replies with a short “Готов” (“Ready”), and the button will show that the prompt is already in this chat. The agent doesn't start from this, and whatever you had in the input box stays put. You can skip it too: in that case the extension adds the instruction to your task on its own and just hides it visually.
 3. Turn on “Agent enabled” («Агент включён»).
 4. Type your task in the regular input box and hit Enter. The extension intercepts the send and posts it as a normal message, with no service add-ons.
-5. From there DeepSeek answers with a `pc` block containing a JSON call, the extension runs it through the bridge and sends the result back to the chat as a `[PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT]` message. This goes on until DeepSeek writes a final answer with no call.
+5. From there DeepSeek answers with a `pc` block containing a JSON call, the extension runs it through the bridge and sends the result back to the chat as a `[PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT]` message. Before sending, the extension pauses based on the size of the result: 5 seconds plus 1 second per 100 characters, with ±20% random jitter and a 20-second cap. The panel shows the countdown, and “Stop” interrupts it. This goes on until DeepSeek writes a final answer with no call.
 6. The agent stays enabled after that and waits for the next task. Turn it off with the “Agent enabled” toggle or the “Stop” («Стоп») button.
 
 ## What you see in the chat
@@ -115,11 +115,11 @@ extension/
   content-dom.js          composer, reply parsing, protocol
   content-mask.js         hiding service messages and rendering chips
   content-ui.js           panel and confirmation dialog
-  content-agent.js        agent loop, Enter interception, connection checks
+  content-agent.js        agent loop, result-send pause, Enter interception, connection checks
   icons/                  icons
 test/
   smoke.js                bridge test (101 checks)
-  e2e-extension.js        extension E2E on a mock page (129 checks)
+  e2e-extension.js        extension E2E on a mock page (136 checks)
   launcher.js             one-click launch test (16 checks)
 installer/
   pc-bridge.iss           Inno Setup 6 script (English wizard)
@@ -138,7 +138,7 @@ node test\e2e-extension.js
 node test\launcher.js
 ```
 
-`smoke.js` tests the bridge end to end: HTTP, files, terminal, screenshots, browser. `e2e-extension.js` spins up a mock DeepSeek page and runs the real extension files against it, covering chips, confirmations, DSML and losing the connection. `launcher.js` checks the one-click launch and the port-busy errors. Everything goes into temp folders under `C:\Temp\opencode\`, so your files and profiles aren't touched.
+`smoke.js` tests the bridge end to end: HTTP, files, terminal, screenshots, browser. `e2e-extension.js` spins up a mock DeepSeek page and runs the real extension files against it, covering chips, confirmations, DSML, the result-send pause and losing the connection. `launcher.js` checks the one-click launch and the port-busy errors. Everything goes into temp folders under `C:\Temp\opencode\`, so your files and profiles aren't touched.
 
 Building the installer needs Inno Setup 6 (I built with 6.7.3) and Node.js 20+:
 

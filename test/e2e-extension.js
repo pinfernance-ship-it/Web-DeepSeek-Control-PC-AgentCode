@@ -511,6 +511,42 @@ function parseResultMessage(text) {
     ok(u.promptState.includes('Промпта в чате нет') && u.promptBtnDisabled === false, 'без промпта в чате панель предлагает его отправить', u.promptState);
     ok(u.promptBtnText === 'Отправить системный промпт', 'в панели есть кнопка отправки системного промпта', u.promptBtnText);
 
+    /* ---------- Пауза перед отправкой результата: формула и константы ---------- */
+    console.log('\n[Пауза перед отправкой результата: формула]');
+    const pauseCalc = await page.evaluate(() => {
+      const p = window.__pcBridge;
+      return {
+        base: p.RESULT_PAUSE_BASE_MS,
+        cps: p.RESULT_PAUSE_CHARS_PER_SEC,
+        jitter: p.RESULT_PAUSE_JITTER,
+        max: p.RESULT_PAUSE_MAX_MS,
+        zeroMid: p.computeResultPauseMs(0, 0.5),
+        zeroLow: p.computeResultPauseMs(0, 0),
+        zeroHigh: p.computeResultPauseMs(0, 1),
+        k1Mid: p.computeResultPauseMs(1000, 0.5),
+        k1Low: p.computeResultPauseMs(1000, 0),
+        k1High: p.computeResultPauseMs(1000, 1),
+        bigMid: p.computeResultPauseMs(5000, 0.5),
+        bigLow: p.computeResultPauseMs(5000, 0),
+        neg: p.computeResultPauseMs(-10, 0.5),
+        undef: p.computeResultPauseMs('abc', 0.5),
+      };
+    });
+    ok(pauseCalc.base === 5000 && pauseCalc.cps === 100 && pauseCalc.jitter === 0.2 && pauseCalc.max === 20000, 'константы паузы: база 5 с, 100 знаков/с, разброс ±20%, потолок 20 с', pauseCalc);
+    ok(pauseCalc.zeroMid === 5000 && pauseCalc.neg === 5000 && pauseCalc.undef === 5000, 'пустой или некорректный результат получает базовую паузу 5 с', pauseCalc);
+    ok(pauseCalc.zeroLow === 4000 && pauseCalc.zeroHigh === 6000, 'случайный разброс паузы ±20% от базы', pauseCalc);
+    ok(pauseCalc.k1Mid === 15000 && pauseCalc.k1Low === 12000 && pauseCalc.k1High === 18000, '1000 знаков добавляют 10 с к паузе', pauseCalc);
+    ok(pauseCalc.bigMid === 20000 && pauseCalc.bigLow === 20000, 'пауза не превышает потолок 20 с', pauseCalc);
+
+    /* Для остальных сценариев ускоряем паузу, чтобы E2E не тянулся минутами. */
+    const applyFastPause = () => page.evaluate(() => {
+      const p = window.__pcBridge;
+      p.RESULT_PAUSE_BASE_MS = 1400;
+      p.RESULT_PAUSE_CHARS_PER_SEC = 1000000;
+      p.RESULT_PAUSE_MAX_MS = 1600;
+    });
+    await applyFastPause();
+
     /* ---------- Сценарий 0: системный промпт отдельным сообщением ---------- */
     console.log('\n[Сценарий 0: кнопка «Отправить системный промпт»]');
     const ta = page.locator('textarea[name="search"]');
@@ -762,12 +798,16 @@ function parseResultMessage(text) {
     sent = await mock();
     ok(sent[baseA].text === 'Создай файл created.txt с текстом привет и перечисли файлы', 'задача ушла в DeepSeek обычным сообщением без служебной приписки', sent[baseA].text);
 
+    await waitFor(async () => (await ui()).status.includes('Пауза перед отправкой'), 8000, 'pause before result #1');
+    ok((await mock()).length === baseA + 1, 'во время паузы результат инструмента ещё не отправлен');
+
     await waitFor(async () => (await mock()).length >= baseA + 2, 15000, 'result #1 sent');
     sent = await mock();
     const r1 = parseResultMessage(sent[baseA + 1].text);
     ok(r1 && r1.seq === 1 && r1.json.ok === true && r1.json.tool === 'list_dir', 'результат #1 — list_dir ok', sent[baseA + 1].text.slice(0, 300));
     ok(r1.json.result.entries.some((e) => e.includes('hello.txt')) && r1.json.result.entries.some((e) => e.includes('docs/')), 'в результате list_dir есть файлы и папки', r1.json.result);
     ok(sent[baseA + 1].text.includes('Продолжай'), 'к результату добавлено напоминание');
+    ok((await ui()).logText.includes('Пауза перед отправкой результата:'), 'пауза перед отправкой результата записана в лог');
     await waitFor(async () => {
       const v = await chatVisual();
       return v.badges.some((b) => b.tool === 'list_dir' && b.shown)
@@ -962,6 +1002,7 @@ function parseResultMessage(text) {
     for (const f of ['content-core.js', 'content-dom.js', 'content-mask.js', 'content-ui.js', 'content-agent.js']) {
       await page.addScriptTag({ path: path.join(EXT, f) });
     }
+    await applyFastPause();
     await waitFor(async () => (await ui()).logText.includes('Мост на связи'), 8000, 'health connected after reload');
     u = await ui();
     ok(u.promptState.includes('Промпта в чате нет') && u.promptBtnDisabled === false, 'после перезагрузки панель снова видит отсутствие промпта', u.promptState);

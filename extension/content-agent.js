@@ -262,6 +262,31 @@
     }
   }
 
+  /* ---------- пауза перед отправкой результата ---------- */
+
+  /* Выдерживает паузу по длине сообщения с результатом, чтобы не отправлять
+     ответы инструментов мгновенно. Прерывается кнопкой «Стоп» (смена runId). */
+  async function pauseBeforeResult(resultMsg, runId) {
+    const chars = String(resultMsg || '').length;
+    const delayMs = PCB.computeResultPauseMs(chars);
+    if (delayMs <= 0) return true;
+    PCB.log('Пауза перед отправкой результата: ' + Math.max(1, Math.round(delayMs / 1000)) + ' с (' + chars + ' символов).', 'info');
+    const started = Date.now();
+    let lastSec = -1;
+    while (st.runId === runId) {
+      const left = delayMs - (Date.now() - started);
+      if (left <= 0) return true;
+      const sec = Math.max(1, Math.ceil(left / 1000));
+      if (sec !== lastSec) {
+        lastSec = sec;
+        st.phase = 'Пауза перед отправкой: ' + sec + ' с…';
+        PCB.updateUI();
+      }
+      await sleep(Math.min(250, left));
+    }
+    return false;
+  }
+
   /* ---------- основной цикл ---------- */
 
   async function agentLoop(initialBefore, runId) {
@@ -335,6 +360,8 @@
 
       st.resultSeq++;
       const resultMsg = dom.buildResultMessage(st.resultSeq, payload);
+      const paused = await pauseBeforeResult(resultMsg, runId);
+      if (!paused || st.runId !== runId) return;
       before = dom.snapshotAssistant();
       st.phase = payload.ok ? 'Отправка результата в DeepSeek…' : 'Отправка ошибки в DeepSeek…';
       PCB.updateUI();

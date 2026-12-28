@@ -22,6 +22,21 @@
   PCB.MAX_CHAT_RESULT_CHARS = 10500;
   PCB.HEALTH_INTERVAL_MS = 4000;
 
+  /* Пауза перед отправкой результата инструмента: 5 с базы + 1 с на 100 символов,
+     случайный разброс ±20%, но не больше 20 секунд. */
+  PCB.RESULT_PAUSE_BASE_MS = 5000;
+  PCB.RESULT_PAUSE_CHARS_PER_SEC = 100;
+  PCB.RESULT_PAUSE_JITTER = 0.2;
+  PCB.RESULT_PAUSE_MAX_MS = 20000;
+  PCB.computeResultPauseMs = (chars, rand) => {
+    const n = Math.max(0, Number(chars) || 0);
+    const base = PCB.RESULT_PAUSE_BASE_MS + (n / PCB.RESULT_PAUSE_CHARS_PER_SEC) * 1000;
+    const r = typeof rand === 'number' ? Math.min(1, Math.max(0, rand)) : Math.random();
+    const jitter = 1 + (r * 2 - 1) * PCB.RESULT_PAUSE_JITTER;
+    const ms = Math.round(base * jitter);
+    return Math.max(0, Math.min(PCB.RESULT_PAUSE_MAX_MS, ms));
+  };
+
   PCB.state = {
     connected: false,
     healthChecked: false,
