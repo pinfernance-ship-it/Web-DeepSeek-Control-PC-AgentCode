@@ -39,7 +39,7 @@ CloseApplications=no
 RestartApplications=no
 
 [Languages]
-Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -49,13 +49,13 @@ Source: "..\build\installer-stage\app\*"; DestDir: "{app}"; Flags: ignoreversion
 Source: "stop-running.ps1"; Flags: dontcopy
 
 [Icons]
-Name: "{autoprograms}\PC Bridge for DeepSeek\PC Bridge for DeepSeek"; Filename: "{app}\start-bridge.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\pc-bridge.ico"; Comment: "Запустить PC Bridge и открыть чат DeepSeek"
-Name: "{autoprograms}\PC Bridge for DeepSeek\Открыть папку расширения для Chrome"; Filename: "{sys}\explorer.exe"; Parameters: """{app}\extension"""; WorkingDir: "{app}"; Comment: "Папка, которую нужно выбрать при загрузке расширения в Chrome"
-Name: "{autoprograms}\PC Bridge for DeepSeek\Удалить PC Bridge for DeepSeek"; Filename: "{uninstallexe}"
+Name: "{autoprograms}\PC Bridge for DeepSeek\PC Bridge for DeepSeek"; Filename: "{app}\start-bridge.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\pc-bridge.ico"; Comment: "Start PC Bridge and open DeepSeek chat"
+Name: "{autoprograms}\PC Bridge for DeepSeek\Open Chrome extension folder"; Filename: "{sys}\explorer.exe"; Parameters: """{app}\extension"""; WorkingDir: "{app}"; Comment: "Folder to select when loading the extension in Chrome"
+Name: "{autoprograms}\PC Bridge for DeepSeek\Uninstall PC Bridge for DeepSeek"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\PC Bridge for DeepSeek"; Filename: "{app}\start-bridge.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\assets\pc-bridge.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\start-bridge.cmd"; WorkingDir: "{app}"; Description: "Запустить PC Bridge for DeepSeek"; Flags: nowait postinstall skipifsilent shellexec
+Filename: "{app}\start-bridge.cmd"; WorkingDir: "{app}"; Description: "Launch PC Bridge for DeepSeek"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallDelete]
 Type: files; Name: "{app}\config.json"
