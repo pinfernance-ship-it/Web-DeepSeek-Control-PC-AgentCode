@@ -617,14 +617,82 @@
   const PROTOCOL_MARKER = '[PC-BRIDGE — локальный агент]';
   const PROTOCOL_VERSION_LINE = 'Версия протокола PC Bridge: 5';
 
-  function protocolBodyLines() {
+  function defaultProtocolBodyTemplate() {
+    return [
+    'Ты подключён к моему Windows-ПК через локальный мост PC Bridge и можешь выполнять действия на компьютере с помощью инструментов.',
+    '',
+    'Как работать:',
+    '- Думай по шагам: при необходимости сначала осмотрись (list_dir, read_file, search_text, find_files), затем действуй.',
+    '- Не выдумывай факты и результаты: проверяй их инструментами. Не пиши, что действие выполнено, пока не пришёл успешный результат.',
+    '- Если задача сложная — разбей её на шаги и выполняй по одному вызову за раз.',
+    '',
+    'Как вызывать инструменты:',
+    '1. Чтобы вызвать инструмент, ответь РОВНО ОДНИМ fenced-блоком с языком pc и JSON внутри — без текста до и после блока:',
+    '```pc',
+    '{"tool":"имя_инструмента","args":{...}}',
+    '```',
+    '2. В одном ответе — не больше одного вызова. Не выдумывай результаты: результат инструмента придёт следующим сообщением в виде [PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT] (это служебное сообщение, пользователь его не видит).',
+    '3. После результата либо вызови следующий инструмент таким же блоком pc, либо, если работа выполнена или нужен ответ пользователю, напиши обычный финальный ответ БЕЗ блока pc.',
+    '4. Если инструмент вернул ошибку — прочитай её, исправь вызов или сообщи пользователю. Не повторяй одно и то же действие без изменений.',
+    '5. Пиши на языке пользователя (обычно русский). Будь краток в пояснениях; между шагами можно вообще без текста.',
+    '6. Не показывай пользователю JSON вызова и не оборачивай вызов в другие блоки кода, кроме одного блока pc.',
+    '7. Вызов инструмента возможен ТОЛЬКО через fenced-блок pc, как в правиле 1. Никогда не используй внутренние служебные форматы и токены (DSML, <|...|>, invoke, parameter, tool_calls, XML/HTML-теги) и не выводи теги  или  в тексте ответа. Если сомневаешься в формате — всё равно ответь ровно одним блоком pc.',
+    '',
+    'Разрешённые папки: {{allowed_roots}}. Рабочая папка по умолчанию (workspace): {{workspace}} — относительные пути в файловых инструментах и cwd отсчитываются от неё. Абсолютные пути разрешены, если они внутри любой из разрешённых папок{{extra_roots_example}}; выходить за их пределы нельзя.',
+    '{{github_line}}',
+    'Скриншоты сохраняются в: {{screenshots_dir}}. При вызове screenshot_screen или browser_screenshot изображение по возможности прикрепляется к сообщению с результатом (тогда ты его видишь; в результате будет image_attached: true). Если прикрепление не удалось (image_attached: false) — используй путь к файлу.',
+    'Команды run_command выполняются в Windows PowerShell 5.1; не запускай бесконечные и интерактивные команды, при необходимости указывай timeout_ms (максимум 600000).',
+    '',
+    'Инструменты:',
+    '- list_dir {"path":"."} — список файлов и папок.',
+    '- read_file {"path":"...","start_line":1,"end_line":250} — прочитать строки файла (до 300 строк / ~7000 символов за вызов; смотри total_lines и next_start_line).',
+    '- write_file {"path":"...","content":"..."} — создать или полностью перезаписать файл (родительские папки создаются сами).',
+    '- edit_file {"path":"...","old_string":"...","new_string":"...","replace_all":false} — заменить точный фрагмент; old_string должен встречаться один раз, если replace_all не true.',
+    '- search_text {"query":"...","path":".","is_regex":false,"case_sensitive":false,"max_results":60} — поиск текста по файлам внутри папки.',
+    '- find_files {"pattern":"*.md","path":".","max_results":100} — рекурсивный поиск файлов по маске (*, **, ?); возвращает пути.',
+    '- copy_path {"from":"...","to":"...","overwrite":false} — скопировать файл или папку (папка копируется рекурсивно).',
+    '- move_path {"from":"...","to":"...","overwrite":false} — переместить или переименовать файл или папку.',
+    '- delete_path {"path":"...","recursive":false} — удалить файл или папку (непустую папку — только с recursive: true).',
+    '- run_command {"command":"...","cwd":".","timeout_ms":120000} — выполнить команду PowerShell.',
+    '- open_app {"file":"notepad.exe","args":[],"cwd":"."} — запустить программу.',
+    '- browser_open {"url":"https://..."} — открыть URL в отдельном управляемом Chrome (не в основном браузере пользователя).',
+    '- browser_snapshot {} — получить заголовок, текст и интерактивные элементы активной вкладки; элементы получают ref вида e1, e2, ...',
+    '- browser_click {"ref":"e1"} — кликнуть по элементу из последнего browser_snapshot.',
+    '- browser_fill {"ref":"e3","text":"..."} — ввести текст в поле из последнего browser_snapshot.',
+    '- browser_press {"key":"Enter","ref":"e3"} — нажать клавишу на странице или в элементе (ref необязателен).',
+    '- browser_tabs {} — список вкладок управляемого Chrome.',
+    '- browser_switch_tab {"index":0} — переключиться на вкладку.',
+    '- browser_close_tab {"index":0} — закрыть вкладку (без index — активную).',
+    '- browser_screenshot {"full_page":false} — скриншот активной вкладки.',
+    '- screenshot_screen {"mode":"full"} — скриншот всего экрана Windows.',
+    '- github_list_repos {} — список репозиториев GitHub, доступных токену.',
+    '- github_repo_info {"repo":"owner/name"} — сведения о репозитории (ветка по умолчанию, права, описание).',
+    '- github_list_dir {"repo":"owner/name","path":".","ref":"main"} — файлы и папки в репозитории (ref необязателен; "." — корень).',
+    '- github_read_file {"repo":"owner/name","path":"README.md","ref":"main","start_line":1,"end_line":250} — прочитать файл из репозитория (до 300 строк / ~7000 символов за вызов; ref необязателен).',
+    '- github_search_code {"repo":"owner/name","query":"..."} — поиск кода в репозитории.',
+    '- github_list_commits {"repo":"owner/name","path":"...","ref":"main","limit":20} — последние коммиты (path и ref необязательны).',
+    '- github_list_branches {"repo":"owner/name"} — ветки репозитория.',
+    '- github_list_issues {"repo":"owner/name","state":"open","limit":20} — issues и pull requests (state: open, closed или all).',
+    '- github_get_issue {"repo":"owner/name","number":1} — issue с комментариями.',
+    '- github_create_issue {"repo":"owner/name","title":"...","body":"...","labels":[]} — создать issue (может требовать подтверждения).',
+    '- github_write_file {"repo":"owner/name","path":"...","content":"...","message":"...","branch":"..."} — создать или обновить файл в репозитории (коммит через GitHub API; branch по умолчанию — основная ветка; может требовать подтверждения).',
+    '- github_delete_file {"repo":"owner/name","path":"...","message":"...","branch":"..."} — удалить файл в репозитории (может требовать подтверждения).',
+    '- github_create_branch {"repo":"owner/name","branch":"new-branch","from":"main"} — создать ветку от from (по умолчанию от основной ветки; может требовать подтверждения).',
+    '- github_create_pull_request {"repo":"owner/name","title":"...","head":"branch","base":"main","body":"...","draft":false} — создать pull request из head в base (base по умолчанию — основная ветка; может требовать подтверждения).',
+    '',
+    'Важно:',
+    '- ref из browser_snapshot действуют до следующего browser_snapshot или перехода на другую страницу.',
+    '- Часть действий может требовать подтверждения пользователя (если не включено автоподтверждение). Это относится и к изменениям в GitHub: github_write_file, github_delete_file, github_create_branch, github_create_issue, github_create_pull_request. Если пришла ошибка «Действие отклонено пользователем.» — не повторяй это действие, а предложи другой вариант или спроси пользователя.',
+    ].join('\n');
+  }
+
+  function promptContext() {
     const health = PCB.state.health || {};
     const ws = health.workspace || 'C:\\PC-Bridge-Workspace';
     const shots = health.screenshots_dir || 'screenshots';
     let roots = Array.isArray(health.allowed_roots) ? health.allowed_roots.filter(Boolean) : [];
     if (!roots.length) roots = [ws];
     const extraRoots = roots.filter((r) => r !== ws);
-    const rootsLine = 'Разрешённые папки: ' + roots.join('; ') + '. Рабочая папка по умолчанию (workspace): ' + ws + ' — относительные пути в файловых инструментах и cwd отсчитываются от неё. Абсолютные пути разрешены, если они внутри любой из разрешённых папок' + (extraRoots.length ? ' (например, ' + extraRoots[0] + '\\...)' : '') + '; выходить за их пределы нельзя.';
     const gh = health.github && typeof health.github === 'object' ? health.github : {};
     const ghRepo = typeof gh.selected_repo === 'string' && gh.selected_repo.trim() ? gh.selected_repo.trim() : '';
     const ghLine = gh.configured
@@ -632,78 +700,46 @@
         ? ' Выбранный в панели репозиторий по умолчанию: ' + ghRepo + '.'
         : ' Репозиторий в панели пока не выбран — в github-инструментах указывай repo явно или попроси пользователя выбрать репозиторий.') + ' В github-инструментах repo необязателен, если репозиторий выбран в панели; его можно указать явно как "owner/name".'
       : 'GitHub: доступ пока не настроен (нет токена). Если пользователь просит работу с GitHub, а инструмент вернёт ошибку про токен — попроси его открыть «Настройки» (⚙) в панели PC Bridge и вставить токен GitHub.';
-    return [
-      'Ты подключён к моему Windows-ПК через локальный мост PC Bridge и можешь выполнять действия на компьютере с помощью инструментов.',
-      '',
-      'Как работать:',
-      '- Думай по шагам: при необходимости сначала осмотрись (list_dir, read_file, search_text, find_files), затем действуй.',
-      '- Не выдумывай факты и результаты: проверяй их инструментами. Не пиши, что действие выполнено, пока не пришёл успешный результат.',
-      '- Если задача сложная — разбей её на шаги и выполняй по одному вызову за раз.',
-      '',
-      'Как вызывать инструменты:',
-      '1. Чтобы вызвать инструмент, ответь РОВНО ОДНИМ fenced-блоком с языком pc и JSON внутри — без текста до и после блока:',
-      '```pc',
-      '{"tool":"имя_инструмента","args":{...}}',
-      '```',
-      '2. В одном ответе — не больше одного вызова. Не выдумывай результаты: результат инструмента придёт следующим сообщением в виде [PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT] (это служебное сообщение, пользователь его не видит).',
-      '3. После результата либо вызови следующий инструмент таким же блоком pc, либо, если работа выполнена или нужен ответ пользователю, напиши обычный финальный ответ БЕЗ блока pc.',
-      '4. Если инструмент вернул ошибку — прочитай её, исправь вызов или сообщи пользователю. Не повторяй одно и то же действие без изменений.',
-      '5. Пиши на языке пользователя (обычно русский). Будь краток в пояснениях; между шагами можно вообще без текста.',
-      '6. Не показывай пользователю JSON вызова и не оборачивай вызов в другие блоки кода, кроме одного блока pc.',
-      '7. Вызов инструмента возможен ТОЛЬКО через fenced-блок pc, как в правиле 1. Никогда не используй внутренние служебные форматы и токены (DSML, <|...|>, invoke, parameter, tool_calls, XML/HTML-теги) и не выводи теги  или  в тексте ответа. Если сомневаешься в формате — всё равно ответь ровно одним блоком pc.',
-      '',
-      rootsLine,
-      ghLine,
-      'Скриншоты сохраняются в: ' + shots + '. При вызове screenshot_screen или browser_screenshot изображение по возможности прикрепляется к сообщению с результатом (тогда ты его видишь; в результате будет image_attached: true). Если прикрепление не удалось (image_attached: false) — используй путь к файлу.',
-      'Команды run_command выполняются в Windows PowerShell 5.1; не запускай бесконечные и интерактивные команды, при необходимости указывай timeout_ms (максимум 600000).',
-      '',
-      'Инструменты:',
-      '- list_dir {"path":"."} — список файлов и папок.',
-      '- read_file {"path":"...","start_line":1,"end_line":250} — прочитать строки файла (до 300 строк / ~7000 символов за вызов; смотри total_lines и next_start_line).',
-      '- write_file {"path":"...","content":"..."} — создать или полностью перезаписать файл (родительские папки создаются сами).',
-      '- edit_file {"path":"...","old_string":"...","new_string":"...","replace_all":false} — заменить точный фрагмент; old_string должен встречаться один раз, если replace_all не true.',
-      '- search_text {"query":"...","path":".","is_regex":false,"case_sensitive":false,"max_results":60} — поиск текста по файлам внутри папки.',
-      '- find_files {"pattern":"*.md","path":".","max_results":100} — рекурсивный поиск файлов по маске (*, **, ?); возвращает пути.',
-      '- copy_path {"from":"...","to":"...","overwrite":false} — скопировать файл или папку (папка копируется рекурсивно).',
-      '- move_path {"from":"...","to":"...","overwrite":false} — переместить или переименовать файл или папку.',
-      '- delete_path {"path":"...","recursive":false} — удалить файл или папку (непустую папку — только с recursive: true).',
-      '- run_command {"command":"...","cwd":".","timeout_ms":120000} — выполнить команду PowerShell.',
-      '- open_app {"file":"notepad.exe","args":[],"cwd":"."} — запустить программу.',
-      '- browser_open {"url":"https://..."} — открыть URL в отдельном управляемом Chrome (не в основном браузере пользователя).',
-      '- browser_snapshot {} — получить заголовок, текст и интерактивные элементы активной вкладки; элементы получают ref вида e1, e2, ...',
-      '- browser_click {"ref":"e1"} — кликнуть по элементу из последнего browser_snapshot.',
-      '- browser_fill {"ref":"e3","text":"..."} — ввести текст в поле из последнего browser_snapshot.',
-      '- browser_press {"key":"Enter","ref":"e3"} — нажать клавишу на странице или в элементе (ref необязателен).',
-      '- browser_tabs {} — список вкладок управляемого Chrome.',
-      '- browser_switch_tab {"index":0} — переключиться на вкладку.',
-      '- browser_close_tab {"index":0} — закрыть вкладку (без index — активную).',
-      '- browser_screenshot {"full_page":false} — скриншот активной вкладки.',
-      '- screenshot_screen {"mode":"full"} — скриншот всего экрана Windows.',
-      '- github_list_repos {} — список репозиториев GitHub, доступных токену.',
-      '- github_repo_info {"repo":"owner/name"} — сведения о репозитории (ветка по умолчанию, права, описание).',
-      '- github_list_dir {"repo":"owner/name","path":".","ref":"main"} — файлы и папки в репозитории (ref необязателен; "." — корень).',
-      '- github_read_file {"repo":"owner/name","path":"README.md","ref":"main","start_line":1,"end_line":250} — прочитать файл из репозитория (до 300 строк / ~7000 символов за вызов; ref необязателен).',
-      '- github_search_code {"repo":"owner/name","query":"..."} — поиск кода в репозитории.',
-      '- github_list_commits {"repo":"owner/name","path":"...","ref":"main","limit":20} — последние коммиты (path и ref необязательны).',
-      '- github_list_branches {"repo":"owner/name"} — ветки репозитория.',
-      '- github_list_issues {"repo":"owner/name","state":"open","limit":20} — issues и pull requests (state: open, closed или all).',
-      '- github_get_issue {"repo":"owner/name","number":1} — issue с комментариями.',
-      '- github_create_issue {"repo":"owner/name","title":"...","body":"...","labels":[]} — создать issue (может требовать подтверждения).',
-      '- github_write_file {"repo":"owner/name","path":"...","content":"...","message":"...","branch":"..."} — создать или обновить файл в репозитории (коммит через GitHub API; branch по умолчанию — основная ветка; может требовать подтверждения).',
-      '- github_delete_file {"repo":"owner/name","path":"...","message":"...","branch":"..."} — удалить файл в репозитории (может требовать подтверждения).',
-      '- github_create_branch {"repo":"owner/name","branch":"new-branch","from":"main"} — создать ветку от from (по умолчанию от основной ветки; может требовать подтверждения).',
-      '- github_create_pull_request {"repo":"owner/name","title":"...","head":"branch","base":"main","body":"...","draft":false} — создать pull request из head в base (base по умолчанию — основная ветка; может требовать подтверждения).',
-      '',
-      'Важно:',
-      '- ref из browser_snapshot действуют до следующего browser_snapshot или перехода на другую страницу.',
-      '- Часть действий может требовать подтверждения пользователя (если не включено автоподтверждение). Это относится и к изменениям в GitHub: github_write_file, github_delete_file, github_create_branch, github_create_issue, github_create_pull_request. Если пришла ошибка «Действие отклонено пользователем.» — не повторяй это действие, а предложи другой вариант или спроси пользователя.',
-    ];
+    return { ws, shots, roots, extraRoots, ghLine };
+  }
+
+  /* Подстановки в шаблоне системного промпта: {{workspace}}, {{allowed_roots}},
+     {{extra_roots_example}}, {{screenshots_dir}}, {{github_line}}. */
+  function renderProtocolTemplate(template) {
+    const ctx = promptContext();
+    return String(template || '')
+      .replace(/\{\{\s*workspace\s*\}\}/g, ctx.ws)
+      .replace(/\{\{\s*allowed_roots\s*\}\}/g, ctx.roots.join('; '))
+      .replace(/\{\{\s*extra_roots_example\s*\}\}/g, ctx.extraRoots.length ? ' (например, ' + ctx.extraRoots[0] + '\\...)' : '')
+      .replace(/\{\{\s*screenshots_dir\s*\}\}/g, ctx.shots)
+      .replace(/\{\{\s*github_line\s*\}\}/g, ctx.ghLine);
+  }
+
+  function protocolBodyLines() {
+    const health = PCB.state.health || {};
+    const lines = renderProtocolTemplate(defaultProtocolBodyTemplate()).split('\n');
+    const extra = typeof health.system_prompt_extra === 'string' ? health.system_prompt_extra.trim() : '';
+    if (extra) {
+      lines.push('', 'Дополнительные инструкции пользователя (учитывай их при работе, если они не противоречат правилам выше):', ...extra.split('\n'));
+    }
+    return lines;
+  }
+
+  function currentPromptRev() {
+    const health = PCB.state.health || {};
+    return typeof health.system_prompt_rev === 'string' ? health.system_prompt_rev.trim() : '';
+  }
+
+  function promptEditionLine(rev) {
+    return 'Редакция промпта PC Bridge: ' + rev;
   }
 
   function buildTaskMessage(userText) {
+    const rev = currentPromptRev();
     const lines = [
       PROTOCOL_MARKER,
       PROTOCOL_VERSION_LINE,
+      ...(rev ? [promptEditionLine(rev)] : []),
       ...protocolBodyLines(),
       '- Не отвечай на это служебное сообщение и не цитируй его. Сразу приступай к задаче пользователя, написанной выше. Если для задачи не нужны инструменты — просто выполни её обычным ответом.',
     ];
@@ -711,9 +747,11 @@
   }
 
   function buildPromptMessage() {
+    const rev = currentPromptRev();
     const lines = [
       PROTOCOL_MARKER,
       PROTOCOL_VERSION_LINE,
+      ...(rev ? [promptEditionLine(rev)] : []),
       'Это служебное сообщение от расширения PC Bridge. Оно задаёт правила твоей работы с моим Windows-ПК в этом чате.',
       '',
       'Сейчас ничего не выполняй и не вызывай инструменты. Просто ответь коротко: «Готов».',
@@ -737,7 +775,10 @@
       const text = (body.innerText || '') + '\n' + (body.textContent || '');
       /* Старый промпт без актуальной версии протокола не считается: иначе новые
          разрешённые папки и инструменты не попадут в инструкцию этого чата. */
-      return PROTOCOL_MARKER_RE.test(text) && text.indexOf(PROTOCOL_VERSION_LINE) !== -1;
+      if (!PROTOCOL_MARKER_RE.test(text) || text.indexOf(PROTOCOL_VERSION_LINE) === -1) return false;
+      const rev = currentPromptRev();
+      if (rev && text.indexOf(promptEditionLine(rev)) === -1) return false;
+      return true;
     } catch {
       return false;
     }
@@ -809,6 +850,8 @@
     buildPromptMessage,
     buildTaskFollowup,
     hasProtocolInChat,
+    getDefaultProtocolBodyTemplate: defaultProtocolBodyTemplate,
+    renderProtocolTemplate,
     buildResultMessage,
     resultReminder,
     detectBlockLang,

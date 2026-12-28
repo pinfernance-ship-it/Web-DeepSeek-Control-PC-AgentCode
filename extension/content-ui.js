@@ -55,10 +55,58 @@
     .input { width: 100%; background: #0f1116; border: 1px solid #2c3346; color: #e7e9f0; border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12.5px; user-select: text; color-scheme: dark; }
     .input:focus { outline: none; border-color: #4d6bfe; }
     .input:disabled { opacity: .5; }
-    .set-section { display: flex; flex-direction: column; gap: 8px; }
-    .set-title { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #7f879b; }
-    .set-info { font-size: 12px; color: #c3c9d9; line-height: 1.5; white-space: pre-wrap; word-break: break-word; background: #0f1116; border: 1px solid #232836; border-radius: 8px; padding: 8px 10px; user-select: text; }
+    .set-card { background: #181c26; border: 1px solid #2a3142; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+    .set-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .set-card-title { font-size: 12px; text-transform: uppercase; letter-spacing: .55px; color: #a5aec6; font-weight: 600; }
+    .set-badge { font-size: 11px; border-radius: 999px; padding: 2px 8px; background: #232837; color: #9aa3b8; border: 1px solid #2f364a; white-space: nowrap; }
+    .set-badge.ok { color: #7fe0a8; border-color: #28533d; background: #172a21; }
+    .set-badge.warn { color: #f3c35b; border-color: #564521; background: #2a2315; }
+    .set-badge.custom { color: #aebcff; border-color: #3c4a7a; background: #1e2540; }
+    .set-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .set-label { font-size: 12px; color: #d5dae8; font-weight: 500; }
+    .set-optional { color: #7f879b; font-weight: 400; }
+    .set-textarea { resize: vertical; min-height: 56px; line-height: 1.45; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+    .set-textarea-sm { min-height: 52px; }
+    .set-prompt { min-height: 150px; white-space: pre; overflow: auto; }
+    .set-code { margin: 0; white-space: pre-wrap; word-break: break-word; background: #0d0f15; border: 1px solid #252b3a; border-radius: 8px; padding: 9px 10px; font: 11.5px/1.5 Consolas, "Cascadia Mono", monospace; color: #c3c9d9; max-height: 220px; overflow: auto; user-select: text; }
+    .set-speed { display: flex; flex-direction: column; gap: 5px; background: #12151d; border: 1px solid #242a39; border-radius: 10px; padding: 9px 10px; }
+    .set-speed-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .set-value { font-size: 12px; font-weight: 600; color: #aebcff; white-space: nowrap; }
+    .set-range { width: 100%; accent-color: #4d6bfe; cursor: pointer; }
+    .set-range-scale { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: #7f879b; }
+    .set-range-scale span:nth-child(2) { color: #aab3c9; text-align: center; flex: 1; }
+    .set-details { border-top: 1px solid #242a39; padding-top: 8px; }
+    .set-details > summary { cursor: pointer; font-size: 12px; color: #9aa3b8; user-select: none; outline: none; }
+    .set-details > summary:hover { color: #dfe4f2; }
+    .set-details[open] > summary { margin-bottom: 9px; color: #cfd4e2; }
+    .set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; }
+    .set-sw { margin-top: 7px; }
+    .set-actions { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding-top: 2px; }
+    .set-msg { flex: 1; min-width: 120px; }
+    .btn.set-btn { flex: none; padding: 7px 14px; font-size: 12.5px; }
+    .btn.set-btn-sm { flex: none; padding: 7px 10px; font-size: 12px; white-space: nowrap; }
+    .set-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .set-inline .input { flex: 1; min-width: 180px; }
     .set-link { color: #8fa3ff; }
+    .set-info { font-size: 11.5px; color: #c3c9d9; line-height: 1.5; white-space: pre-wrap; word-break: break-word; background: #0f1116; border: 1px solid #232836; border-radius: 8px; padding: 8px 10px; user-select: text; }
+    .modal.settings-modal { width: min(700px, 100%); max-height: 92vh; position: relative; background: #14161d; border-color: #30374c; }
+    .settings-head { display: flex; align-items: center; gap: 11px; padding: 14px 18px; background: linear-gradient(180deg, #1d212d 0%, #181b24 100%); border-bottom: 1px solid #2a3042; }
+    .settings-head-icon { width: 34px; height: 34px; border-radius: 10px; background: #283150; border: 1px solid #3c4a7a; color: #aebcff; display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none; }
+    .settings-head-text { flex: 1; min-width: 0; }
+    .settings-head-title { font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+    .settings-head-sub { font-size: 11.5px; color: #8b93a8; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .iconbtn.set-x { font-size: 13px; padding: 4px 8px; }
+    .settings-body { padding: 14px 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .settings-foot { padding: 11px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid #262c3c; background: #11141c; }
+    .settings-foot-hint { flex: 1; }
+    .settings-foot .btn { flex: none; padding: 7px 18px; font-size: 12.5px; }
+    .confirm-overlay { position: absolute; inset: 0; background: rgba(5,7,12,.72); display: flex; align-items: center; justify-content: center; padding: 18px; border-radius: 14px; z-index: 5; }
+    .confirm-box { width: min(420px, 100%); background: #1a1e2a; border: 1px solid #3a4259; border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.6); padding: 16px; display: flex; flex-direction: column; gap: 9px; }
+    .confirm-title { font-size: 14px; font-weight: 600; color: #f0f2f8; }
+    .confirm-text { font-size: 12.5px; color: #b6bed2; line-height: 1.45; white-space: pre-wrap; }
+    .confirm-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+    .confirm-actions .btn { flex: none; padding: 7px 14px; font-size: 12.5px; }
+    @media (max-width: 560px) { .set-grid { grid-template-columns: 1fr; } }
     .status { font-size: 12px; color: #cfd4e2; background: #0f1116; border: 1px solid #232836; border-radius: 8px; padding: 6px 8px; min-height: 30px; word-break: break-word; }
     .status.busy { border-color: #3c4c8f; color: #c9d3ff; }
     .row { display: flex; gap: 6px; }
@@ -161,27 +209,94 @@
       </div>
     </div>
     <div class="overlay hidden" id="settingsOverlay">
-      <div class="modal" role="dialog" aria-modal="true">
-        <div class="modal-head"><span class="warn">⚙</span><span class="modal-summary">Настройки</span></div>
-        <div class="modal-body">
-          <div class="set-section">
-            <div class="set-title">GitHub</div>
+      <div class="modal settings-modal" role="dialog" aria-modal="true" aria-label="Настройки PC Bridge">
+        <div class="settings-head">
+          <div class="settings-head-icon">⚙</div>
+          <div class="settings-head-text">
+            <div class="settings-head-title">Настройки</div>
+            <div class="settings-head-sub" id="setHeadMeta">PC Bridge</div>
+          </div>
+          <button type="button" class="iconbtn set-x" id="setCloseX" title="Закрыть">✕</button>
+        </div>
+        <div class="settings-body">
+          <div class="set-card">
+            <div class="set-card-head"><span class="set-card-title">Основные</span><span class="set-badge" id="setStatusBadge">…</span></div>
+            <label class="set-field">
+              <span class="set-label">Рабочая папка</span>
+              <input type="text" class="input" id="setWorkspace" placeholder="C:\PC-Bridge-Workspace" autocomplete="off" spellcheck="false" />
+              <span class="hint">Основная папка, с которой работает агент. Относительные пути отсчитываются от неё.</span>
+            </label>
+            <label class="set-field">
+              <span class="set-label">Дополнительные разрешённые папки <span class="set-optional">— по одной в строке</span></span>
+              <textarea class="input set-textarea set-textarea-sm" id="setExtraRoots" rows="2" placeholder="D:\Projects" spellcheck="false"></textarea>
+            </label>
+            <div class="set-speed">
+              <div class="set-speed-head"><span class="set-label">Скорость отправки результатов инструментов</span><span class="set-value" id="setSpeedValue">300 симв./с</span></div>
+              <input type="range" class="set-range" id="setResultSpeed" min="50" max="2000" step="10" value="300" />
+              <div class="set-range-scale"><span>медленнее</span><span id="setSpeedPreview">…</span><span>быстрее</span></div>
+            </div>
+            <details class="set-details" id="setAdvanced">
+              <summary>Дополнительные параметры</summary>
+              <div class="set-grid">
+                <label class="set-field"><span class="set-label">Папка скриншотов</span><input type="text" class="input" id="setShotsDir" autocomplete="off" spellcheck="false" /></label>
+                <label class="set-field"><span class="set-label">Профиль Chrome</span><input type="text" class="input" id="setProfileDir" autocomplete="off" spellcheck="false" /></label>
+                <label class="set-field"><span class="set-label">Таймаут команды по умолчанию, с</span><input type="number" class="input" id="setDefaultTimeout" min="1" max="3600" step="1" /></label>
+                <label class="set-field"><span class="set-label">Максимальный таймаут команды, с</span><input type="number" class="input" id="setMaxTimeout" min="1" max="3600" step="1" /></label>
+              </div>
+              <label class="sw set-sw"><input type="checkbox" id="setOpenBrowser"><span class="slider"></span><span class="lbl">Открывать чат при запуске моста</span></label>
+              <label class="sw set-sw"><input type="checkbox" id="setShortcut"><span class="slider"></span><span class="lbl">Создавать ярлык на рабочем столе</span></label>
+            </details>
+            <div class="set-actions">
+              <span class="hint set-msg" id="setGeneralMsg"></span>
+              <button type="button" class="btn primary set-btn" id="setGeneralSave">Сохранить настройки</button>
+            </div>
+          </div>
+          <div class="set-card">
+            <div class="set-card-head"><span class="set-card-title">Системный промпт</span><span class="set-badge" id="setPromptState">стандартный</span></div>
+            <div class="hint">Свои инструкции дописываются в конец стандартного промпта. Формат вызова инструментов и маркер протокола остаются нетронутыми, чтобы агент не сломался.</div>
+            <label class="set-field">
+              <span class="set-label">Дополнительные инструкции <span class="set-optional">— необязательно</span></span>
+              <textarea class="input set-textarea" id="setSystemPrompt" rows="4" placeholder="Например: отвечай кратко; всегда проверяй дату перед выводом…" spellcheck="false"></textarea>
+            </label>
+            <details class="set-details" id="setPromptPreviewDetails">
+              <summary>Показать стандартный системный промпт</summary>
+              <pre class="set-code" id="setPromptPreview"></pre>
+            </details>
+            <div class="set-actions">
+              <span class="hint set-msg" id="setPromptMsg"></span>
+              <button type="button" class="btn set-btn" id="setPromptReset">Вернуть стандартный</button>
+              <button type="button" class="btn primary set-btn" id="setPromptSave">Сохранить промпт</button>
+            </div>
+          </div>
+          <div class="set-card">
+            <div class="set-card-head"><span class="set-card-title">GitHub</span></div>
             <div class="hint" id="setGhStatus">GitHub: проверяю…</div>
-            <input type="password" class="input" id="setGhToken" placeholder="Вставь токен GitHub: ghp_… или github_pat_…" autocomplete="off" spellcheck="false" />
-            <div class="row">
-              <button type="button" class="btn primary" id="setGhSave">Сохранить токен</button>
-              <button type="button" class="btn danger" id="setGhClear">Очистить</button>
+            <div class="set-inline">
+              <input type="password" class="input" id="setGhToken" placeholder="Вставь токен GitHub: ghp_… или github_pat_…" autocomplete="off" spellcheck="false" />
+              <button type="button" class="btn primary set-btn-sm" id="setGhSave">Сохранить токен</button>
+              <button type="button" class="btn danger set-btn-sm" id="setGhClear">Очистить</button>
             </div>
             <div class="hint" id="setGhMsg"></div>
             <div class="hint">Токен хранится только в config.json на этом ПК и не попадает в чат. Нужны права Contents, Issues, Pull requests (Read and write) и Metadata (Read). <a class="set-link" href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer">Создать токен на GitHub</a></div>
           </div>
-          <div class="set-section">
-            <div class="set-title">Мост</div>
+          <details class="set-details">
+            <summary>Сводка моста</summary>
             <div class="set-info" id="setBridgeInfo">Нет данных о мосте.</div>
-          </div>
+          </details>
         </div>
-        <div class="modal-foot">
+        <div class="settings-foot">
+          <span class="hint settings-foot-hint">Настройки сохраняются в config.json на этом ПК.</span>
           <button type="button" class="btn" id="settingsClose">Закрыть</button>
+        </div>
+        <div class="confirm-overlay hidden" id="promptConfirm">
+          <div class="confirm-box" role="alertdialog" aria-modal="true">
+            <div class="confirm-title" id="promptConfirmTitle">Изменить системный промпт?</div>
+            <div class="confirm-text" id="promptConfirmText"></div>
+            <div class="confirm-actions">
+              <button type="button" class="btn" id="promptConfirmCancel">Отмена</button>
+              <button type="button" class="btn danger" id="promptConfirmOk">Да, изменить</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -212,8 +327,21 @@
       overlay: q('overlay'), modalSummary: q('modalSummary'), modalDetail: q('modalDetail'),
       modalNote: q('modalNote'), allowBtn: q('allowBtn'), denyBtn: q('denyBtn'),
       settingsOverlay: q('settingsOverlay'), settingsClose: q('settingsClose'),
+      setCloseX: q('setCloseX'), setHeadMeta: q('setHeadMeta'), setStatusBadge: q('setStatusBadge'),
+      setWorkspace: q('setWorkspace'), setExtraRoots: q('setExtraRoots'),
+      setResultSpeed: q('setResultSpeed'), setSpeedValue: q('setSpeedValue'), setSpeedPreview: q('setSpeedPreview'),
+      setAdvanced: q('setAdvanced'), setShotsDir: q('setShotsDir'), setProfileDir: q('setProfileDir'),
+      setDefaultTimeout: q('setDefaultTimeout'), setMaxTimeout: q('setMaxTimeout'),
+      setOpenBrowser: q('setOpenBrowser'), setShortcut: q('setShortcut'),
+      setGeneralMsg: q('setGeneralMsg'), setGeneralSave: q('setGeneralSave'),
+      setPromptState: q('setPromptState'), setSystemPrompt: q('setSystemPrompt'),
+      setPromptPreviewDetails: q('setPromptPreviewDetails'), setPromptPreview: q('setPromptPreview'),
+      setPromptMsg: q('setPromptMsg'), setPromptReset: q('setPromptReset'), setPromptSave: q('setPromptSave'),
       setGhStatus: q('setGhStatus'), setGhToken: q('setGhToken'), setGhSave: q('setGhSave'),
       setGhClear: q('setGhClear'), setGhMsg: q('setGhMsg'), setBridgeInfo: q('setBridgeInfo'),
+      promptConfirm: q('promptConfirm'), promptConfirmTitle: q('promptConfirmTitle'),
+      promptConfirmText: q('promptConfirmText'), promptConfirmCancel: q('promptConfirmCancel'),
+      promptConfirmOk: q('promptConfirmOk'),
     };
 
     (document.documentElement || document.body).appendChild(host);
@@ -283,24 +411,60 @@
 
   /* ---------- GitHub и настройки ---------- */
 
+  function applyBridgeSettings(settings) {
+    const st = PCB.state;
+    if (!settings || typeof settings !== 'object') return;
+    const roots = Array.isArray(settings.allowed_roots) ? settings.allowed_roots.filter(Boolean) : [];
+    const extraRoots = Array.isArray(settings.extra_roots)
+      ? settings.extra_roots.filter(Boolean)
+      : roots.filter((x) => x !== settings.workspace);
+    const speedNum = Number(settings.result_pause_chars_per_sec);
+    const speed = Number.isFinite(speedNum) && speedNum >= 10 && speedNum <= 5000
+      ? Math.round(speedNum)
+      : (st.resultPauseCharsPerSec || PCB.RESULT_PAUSE_CHARS_PER_SEC || 300);
+    PCB.RESULT_PAUSE_CHARS_PER_SEC = speed;
+    st.resultPauseCharsPerSec = speed;
+    const extra = typeof settings.system_prompt_extra === 'string' ? settings.system_prompt_extra : '';
+    const rev = typeof settings.system_prompt_rev === 'string' ? settings.system_prompt_rev : '';
+    st.bridgeSettings = settings;
+    st.bridgeInfo = {
+      version: settings.version || '',
+      workspace: settings.workspace || '',
+      allowed_roots: roots,
+      extra_roots: extraRoots,
+      screenshots_dir: settings.screenshots_dir || '',
+      browser_profile_dir: settings.browser_profile_dir || '',
+      default_command_timeout_ms: settings.default_command_timeout_ms,
+      max_command_timeout_ms: settings.max_command_timeout_ms,
+      open_browser_on_start: settings.open_browser_on_start,
+      create_desktop_shortcut: settings.create_desktop_shortcut,
+      system_prompt_extra: extra,
+      system_prompt_rev: rev,
+      result_pause_chars_per_sec: speed,
+      config_file: settings.config_file || '',
+    };
+    if (st.health && typeof st.health === 'object') {
+      st.health.workspace = settings.workspace || st.health.workspace;
+      st.health.allowed_roots = roots.length ? roots : st.health.allowed_roots;
+      st.health.screenshots_dir = settings.screenshots_dir || st.health.screenshots_dir;
+      st.health.browser_profile_dir = settings.browser_profile_dir || st.health.browser_profile_dir;
+      st.health.system_prompt_extra = extra;
+      st.health.system_prompt_rev = rev;
+      st.health.result_pause_chars_per_sec = speed;
+    }
+  }
+
   function applyGithubSettings(settings) {
     const st = PCB.state;
-    const g = settings && settings.github && typeof settings.github === 'object' ? settings.github : null;
+    if (!settings || typeof settings !== 'object') return;
+    applyBridgeSettings(settings);
+    const g = settings.github && typeof settings.github === 'object' ? settings.github : null;
     if (!g) return;
     st.githubAuth = g;
     st.githubConfigured = !!g.configured;
     if (typeof g.selected_repo === 'string') st.githubSelected = g.selected_repo;
     if (st.health && typeof st.health === 'object') {
       st.health.github = { configured: !!g.configured, source: g.source || '', selected_repo: st.githubSelected || '' };
-    }
-    if (settings) {
-      st.bridgeInfo = {
-        version: settings.version || '',
-        workspace: settings.workspace || '',
-        allowed_roots: Array.isArray(settings.allowed_roots) ? settings.allowed_roots : [],
-        screenshots_dir: settings.screenshots_dir || '',
-        browser_profile_dir: settings.browser_profile_dir || '',
-      };
     }
   }
 
@@ -443,6 +607,91 @@
     updateGithubUi();
   }
 
+  function formatSpeedSec(x) {
+    return (Math.round(x * 10) / 10).toString().replace('.', ',');
+  }
+
+  function speedPreviewText(speed) {
+    const sp = Math.max(10, Math.min(5000, Math.round(Number(speed) || 300)));
+    const base = (PCB.RESULT_PAUSE_BASE_MS || 5000) / 1000;
+    const jitter = Number.isFinite(PCB.RESULT_PAUSE_JITTER) ? PCB.RESULT_PAUSE_JITTER : 0.2;
+    const cap = (PCB.RESULT_PAUSE_MAX_MS || 20000) / 1000;
+    const avg = base + 1000 / sp;
+    const lo = formatSpeedSec(Math.max(0, avg * (1 - jitter)));
+    const hi = formatSpeedSec(Math.min(cap, avg * (1 + jitter)));
+    const capped = avg * (1 + jitter) >= cap;
+    return '1000 символов ≈ ' + (lo === hi ? lo : lo + '–' + hi) + ' с' + (capped ? ' (потолок ' + cap + ' с)' : '');
+  }
+
+  function updateSpeedPreview() {
+    const r = PCB.ui && PCB.ui.refs;
+    if (!r || !r.setResultSpeed) return;
+    const speed = Math.max(10, Math.min(5000, Math.round(Number(r.setResultSpeed.value) || 300)));
+    if (r.setSpeedValue) r.setSpeedValue.textContent = speed + ' симв./с';
+    if (r.setSpeedPreview) r.setSpeedPreview.textContent = speedPreviewText(speed);
+  }
+
+  function fillGeneralForm(settings) {
+    const r = PCB.ui && PCB.ui.refs;
+    if (!r || !r.setWorkspace) return;
+    const s = settings && typeof settings === 'object' ? settings : {};
+    const roots = Array.isArray(s.allowed_roots) ? s.allowed_roots.filter(Boolean) : [];
+    const extraRoots = Array.isArray(s.extra_roots)
+      ? s.extra_roots.filter(Boolean)
+      : roots.filter((x) => x !== s.workspace);
+    r.setWorkspace.value = s.workspace || '';
+    r.setExtraRoots.value = extraRoots.join('\n');
+    const speedNum = Number(s.result_pause_chars_per_sec);
+    const speed = Number.isFinite(speedNum) && speedNum >= 10 && speedNum <= 5000
+      ? Math.round(speedNum)
+      : (PCB.state.resultPauseCharsPerSec || 300);
+    const range = r.setResultSpeed;
+    if (speed > Number(range.max)) range.max = String(speed);
+    if (speed < Number(range.min)) range.min = String(speed);
+    range.value = String(speed);
+    r.setShotsDir.value = s.screenshots_dir || '';
+    r.setProfileDir.value = s.browser_profile_dir || '';
+    const defMs = Number(s.default_command_timeout_ms);
+    const maxMs = Number(s.max_command_timeout_ms);
+    r.setDefaultTimeout.value = Number.isFinite(defMs) && defMs > 0 ? String(Math.round(defMs / 1000)) : '';
+    r.setMaxTimeout.value = Number.isFinite(maxMs) && maxMs > 0 ? String(Math.round(maxMs / 1000)) : '';
+    r.setOpenBrowser.checked = s.open_browser_on_start !== false;
+    r.setShortcut.checked = s.create_desktop_shortcut !== false;
+    r.setSystemPrompt.value = typeof s.system_prompt_extra === 'string' ? s.system_prompt_extra : '';
+    updateSpeedPreview();
+  }
+
+  function refreshPromptPreview() {
+    const r = PCB.ui && PCB.ui.refs;
+    if (!r || !r.setPromptPreview) return;
+    let text = '';
+    try {
+      const tmpl = PCB.dom && typeof PCB.dom.getDefaultProtocolBodyTemplate === 'function'
+        ? PCB.dom.getDefaultProtocolBodyTemplate()
+        : '';
+      text = tmpl && typeof PCB.dom.renderProtocolTemplate === 'function'
+        ? PCB.dom.renderProtocolTemplate(tmpl)
+        : tmpl;
+    } catch {
+      text = '';
+    }
+    if (r.setPromptPreview.textContent !== text) r.setPromptPreview.textContent = text;
+  }
+
+  function setGeneralMsg(text, type) {
+    const st = PCB.state;
+    st.generalSettingsMsg = String(text || '');
+    st.generalSettingsMsgType = type || '';
+    renderSettings();
+  }
+
+  function setPromptMsg(text, type) {
+    const st = PCB.state;
+    st.promptSettingsMsg = String(text || '');
+    st.promptSettingsMsgType = type || '';
+    renderSettings();
+  }
+
   function renderSettings() {
     const ui = PCB.ui;
     if (!ui || !ui.refs || !ui.refs.setGhStatus) return;
@@ -451,7 +700,57 @@
     const connected = !!(st.connected && !st.contextDead);
     const g = st.githubAuth;
     const env = !!(g && g.env_override);
+    const bi = st.bridgeInfo;
+    const saved = st.bridgeSettings || {};
 
+    /* Шапка и общий статус. */
+    if (r.setHeadMeta) {
+      r.setHeadMeta.textContent = 'PC Bridge' + (bi && bi.version ? ' ' + bi.version : '')
+        + (bi && bi.workspace ? ' · ' + bi.workspace : '');
+    }
+    if (r.setStatusBadge) {
+      const gBusyNow = !!st.generalSettingsSaving;
+      r.setStatusBadge.textContent = !connected ? 'мост недоступен' : gBusyNow ? 'сохранение…' : 'на связи';
+      r.setStatusBadge.className = 'set-badge' + (!connected ? ' warn' : gBusyNow ? '' : ' ok');
+    }
+
+    /* Основные настройки. */
+    const gBusy = !!st.generalSettingsSaving;
+    const gLock = gBusy || !connected;
+    const generalInputs = [
+      r.setWorkspace, r.setExtraRoots, r.setResultSpeed, r.setShotsDir, r.setProfileDir,
+      r.setDefaultTimeout, r.setMaxTimeout, r.setOpenBrowser, r.setShortcut,
+    ];
+    for (const el of generalInputs) {
+      if (el) el.disabled = gLock;
+    }
+    if (r.setGeneralSave) r.setGeneralSave.disabled = gLock;
+    if (r.setGeneralMsg) {
+      r.setGeneralMsg.textContent = st.generalSettingsMsg || '';
+      r.setGeneralMsg.className = 'hint set-msg' + (st.generalSettingsMsgType ? ' ' + st.generalSettingsMsgType : '');
+    }
+    updateSpeedPreview();
+
+    /* Системный промпт. */
+    const pBusy = !!st.promptSettingsSaving;
+    const pLock = pBusy || !connected;
+    const savedExtra = typeof saved.system_prompt_extra === 'string' ? saved.system_prompt_extra.trim() : '';
+    if (r.setPromptState) {
+      r.setPromptState.textContent = pBusy ? 'сохранение…' : savedExtra ? 'изменённый' : 'стандартный';
+      r.setPromptState.className = 'set-badge' + (pBusy ? '' : savedExtra ? ' custom' : ' ok');
+    }
+    if (r.setSystemPrompt) r.setSystemPrompt.disabled = pLock;
+    if (r.setPromptSave) r.setPromptSave.disabled = pLock;
+    if (r.setPromptReset) {
+      r.setPromptReset.disabled = pLock || (!savedExtra && !r.setSystemPrompt.value.trim());
+    }
+    if (r.setPromptMsg) {
+      r.setPromptMsg.textContent = st.promptSettingsMsg || '';
+      r.setPromptMsg.className = 'hint set-msg' + (st.promptSettingsMsgType ? ' ' + st.promptSettingsMsgType : '');
+    }
+    refreshPromptPreview();
+
+    /* GitHub. */
     let text;
     let cls = '';
     if (!connected) {
@@ -487,9 +786,11 @@
     r.setGhMsg.textContent = msg;
     r.setGhMsg.className = 'hint' + (st.githubSettingsMsgType ? ' ' + st.githubSettingsMsgType : '');
 
-    const bi = st.bridgeInfo;
     if (bi) {
       const roots = Array.isArray(bi.allowed_roots) ? bi.allowed_roots : [];
+      const speed = bi.result_pause_chars_per_sec || st.resultPauseCharsPerSec || PCB.RESULT_PAUSE_CHARS_PER_SEC;
+      const promptInfo = (bi.system_prompt_extra ? 'с доп. инструкциями' : 'стандартный')
+        + (bi.system_prompt_rev ? ' (редакция ' + bi.system_prompt_rev + ')' : '');
       const lines = [
         'Версия моста: ' + (bi.version || '—'),
         'Рабочая папка: ' + (bi.workspace || '—'),
@@ -497,6 +798,9 @@
         ...(roots.length ? roots.map((x) => '  • ' + x) : ['  —']),
         'Скриншоты: ' + (bi.screenshots_dir || '—'),
         'Профиль Chrome: ' + (bi.browser_profile_dir || '—'),
+        'Скорость отправки результатов: ' + (speed || '—') + ' симв./с',
+        'Системный промпт: ' + promptInfo,
+        ...(bi.config_file ? ['Файл настроек: ' + bi.config_file] : []),
       ];
       r.setBridgeInfo.textContent = lines.join('\n');
     } else {
@@ -518,11 +822,13 @@
     const d = r.data || {};
     if (r.httpStatus === 200 && d.ok) {
       applyGithubSettings(d);
+      fillGeneralForm(d);
     } else {
       st.githubSettingsMsg = d.error || ('Не удалось получить настройки (HTTP ' + r.httpStatus + ').');
       st.githubSettingsMsgType = 'err';
     }
     renderSettings();
+    if (PCB.updatePromptState) PCB.updatePromptState();
   }
 
   function openSettings() {
@@ -530,7 +836,14 @@
     const st = PCB.state;
     st.githubSettingsMsg = '';
     st.githubSettingsMsgType = '';
+    st.generalSettingsMsg = '';
+    st.generalSettingsMsgType = '';
+    st.promptSettingsMsg = '';
+    st.promptSettingsMsgType = '';
+    closePromptConfirm();
     r.setGhToken.value = '';
+    if (st.bridgeSettings) fillGeneralForm(st.bridgeSettings);
+    updateSpeedPreview();
     r.settingsOverlay.classList.remove('hidden');
     renderSettings();
     loadGithubSettings();
@@ -538,6 +851,7 @@
 
   function closeSettings() {
     const r = PCB.ui.refs;
+    closePromptConfirm();
     r.settingsOverlay.classList.add('hidden');
     r.setGhToken.value = '';
   }
@@ -580,6 +894,7 @@
       st.githubReposLoaded = false;
       st.githubRepos = [];
       renderSettings();
+      if (PCB.updatePromptState) PCB.updatePromptState();
       loadGithubRepos(true);
     } else {
       st.githubSettingsMsg = d.error || ('Не удалось сохранить токен (HTTP ' + res.httpStatus + ').');
@@ -609,10 +924,169 @@
       st.githubReposLoaded = false;
       PCB.log('Токен GitHub удалён из config.json.', 'info');
       renderSettings();
+      if (PCB.updatePromptState) PCB.updatePromptState();
       loadGithubRepos(true);
     } else {
       st.githubSettingsMsg = d.error || ('Не удалось удалить токен (HTTP ' + res.httpStatus + ').');
       st.githubSettingsMsgType = 'err';
+      renderSettings();
+    }
+  }
+
+  async function saveGeneralSettings() {
+    const st = PCB.state;
+    const r = PCB.ui.refs;
+    if (st.generalSettingsSaving) return;
+    if (!st.connected || st.contextDead) {
+      setGeneralMsg('Мост недоступен — сохранить настройки нельзя.', 'err');
+      return;
+    }
+    const workspace = r.setWorkspace.value.trim();
+    if (!workspace) {
+      setGeneralMsg('Укажи рабочую папку.', 'err');
+      return;
+    }
+    const extraRoots = r.setExtraRoots.value
+      .split(/\r?\n/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const parseSec = (raw, label) => {
+      const s = String(raw == null ? '' : raw).trim().replace(',', '.');
+      const n = Number(s);
+      if (!s || !Number.isInteger(n) || n < 1 || n > 3600) {
+        setGeneralMsg(label + ' — целое число секунд от 1 до 3600.', 'err');
+        return NaN;
+      }
+      return n;
+    };
+    const defSec = parseSec(r.setDefaultTimeout.value, 'Таймаут по умолчанию');
+    if (!Number.isFinite(defSec)) return;
+    const maxSec = parseSec(r.setMaxTimeout.value, 'Максимальный таймаут');
+    if (!Number.isFinite(maxSec)) return;
+    if (defSec > maxSec) {
+      setGeneralMsg('Таймаут по умолчанию не может быть больше максимального таймаута.', 'err');
+      return;
+    }
+    const speed = Math.round(Number(r.setResultSpeed.value));
+    if (!Number.isFinite(speed) || speed < 10 || speed > 5000) {
+      setGeneralMsg('Скорость отправки результатов — целое число от 10 до 5000 символов/с.', 'err');
+      return;
+    }
+    const prev = st.bridgeSettings || {};
+    const prevRev = prev.system_prompt_rev || (st.health && st.health.system_prompt_rev) || '';
+    st.generalSettingsSaving = true;
+    st.generalSettingsMsg = 'Сохраняю настройки…';
+    st.generalSettingsMsgType = '';
+    renderSettings();
+    const res = await PCB.bridgeApi('POST', '/api/settings/general', {
+      workspace,
+      extraRoots,
+      screenshotsDir: r.setShotsDir.value.trim(),
+      browserProfileDir: r.setProfileDir.value.trim(),
+      defaultCommandTimeoutMs: defSec * 1000,
+      maxCommandTimeoutMs: maxSec * 1000,
+      resultPauseCharsPerSec: speed,
+      openBrowserOnStart: !!r.setOpenBrowser.checked,
+      createDesktopShortcut: !!r.setShortcut.checked,
+    });
+    st.generalSettingsSaving = false;
+    const d = res.data || {};
+    if (res.httpStatus === 200 && d.ok && d.settings) {
+      applyGithubSettings(d.settings);
+      fillGeneralForm(d.settings);
+      const promptChanged = !!(prevRev && d.settings.system_prompt_rev && d.settings.system_prompt_rev !== prevRev)
+        || (prevRev && !d.settings.system_prompt_rev);
+      let text = 'Настройки сохранены.';
+      if (promptChanged) text += ' Промпт изменился — отправь системный промпт в чат заново (кнопка «Отправить системный промпт»).';
+      st.generalSettingsMsg = text;
+      st.generalSettingsMsgType = 'ok';
+      PCB.log('Настройки моста сохранены: рабочая папка ' + d.settings.workspace
+        + ', скорость отправки результатов ' + d.settings.result_pause_chars_per_sec + ' симв./с.', 'ok');
+      renderSettings();
+      if (PCB.updatePromptState) PCB.updatePromptState();
+      if (PCB.updateUI) PCB.updateUI();
+    } else {
+      st.generalSettingsMsg = d.error || ('Не удалось сохранить настройки (HTTP ' + res.httpStatus + ').');
+      st.generalSettingsMsgType = 'err';
+      renderSettings();
+    }
+  }
+
+  function openPromptConfirm(action) {
+    const r = PCB.ui.refs;
+    const st = PCB.state;
+    if (!st.connected || st.contextDead) {
+      setPromptMsg('Мост недоступен — изменить промпт нельзя.', 'err');
+      return;
+    }
+    st.promptConfirmAction = action === 'reset' ? 'reset' : 'save';
+    if (st.promptConfirmAction === 'reset') {
+      r.promptConfirmTitle.textContent = 'Вернуть стандартный системный промпт?';
+      r.promptConfirmText.textContent = 'Дополнительные инструкции пользователя будут удалены, промпт вернётся к стандартному. '
+        + 'После этого в текущем чате нужно будет заново отправить системный промпт.';
+      r.promptConfirmOk.textContent = 'Да, сбросить';
+    } else {
+      r.promptConfirmTitle.textContent = 'Ты точно хочешь изменить системный промпт?';
+      r.promptConfirmText.textContent = 'Свои инструкции будут дописаны в конец стандартного системного промпта. '
+        + 'После сохранения старый промпт в текущем чате перестанет считаться актуальным — отправь системный промпт заново.';
+      r.promptConfirmOk.textContent = 'Да, изменить';
+    }
+    r.promptConfirm.classList.remove('hidden');
+    if (r.promptConfirmCancel) r.promptConfirmCancel.focus();
+  }
+
+  function closePromptConfirm() {
+    const ui = PCB.ui;
+    const st = PCB.state;
+    st.promptConfirmAction = null;
+    if (ui && ui.refs && ui.refs.promptConfirm) ui.refs.promptConfirm.classList.add('hidden');
+  }
+
+  async function confirmPromptAction() {
+    const st = PCB.state;
+    const r = PCB.ui.refs;
+    if (st.promptSettingsSaving) return;
+    const action = st.promptConfirmAction;
+    if (!action) return;
+    if (!st.connected || st.contextDead) {
+      closePromptConfirm();
+      setPromptMsg('Мост недоступен — изменить промпт нельзя.', 'err');
+      return;
+    }
+    const extra = action === 'reset'
+      ? ''
+      : r.setSystemPrompt.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (extra.length > 20000) {
+      closePromptConfirm();
+      setPromptMsg('Дополнительные инструкции слишком длинные (максимум 20000 символов).', 'err');
+      return;
+    }
+    const prevRev = (st.bridgeSettings && st.bridgeSettings.system_prompt_rev)
+      || (st.health && st.health.system_prompt_rev) || '';
+    closePromptConfirm();
+    st.promptSettingsSaving = true;
+    st.promptSettingsMsg = 'Сохраняю системный промпт…';
+    st.promptSettingsMsgType = '';
+    renderSettings();
+    const res = await PCB.bridgeApi('POST', '/api/settings/system-prompt', { extra, confirm: true });
+    st.promptSettingsSaving = false;
+    const d = res.data || {};
+    if (res.httpStatus === 200 && d.ok && d.settings) {
+      applyGithubSettings(d.settings);
+      r.setSystemPrompt.value = typeof d.settings.system_prompt_extra === 'string' ? d.settings.system_prompt_extra : '';
+      const changed = !!(prevRev && d.settings.system_prompt_rev && d.settings.system_prompt_rev !== prevRev);
+      st.promptSettingsMsg = (extra ? 'Системный промпт сохранён.' : 'Промпт возвращён к стандартному.')
+        + (changed ? ' Отправь системный промпт в чат заново — старый в этом чате больше не подходит.' : '');
+      st.promptSettingsMsgType = 'ok';
+      PCB.log(extra
+        ? 'Системный промпт изменён: добавлены доп. инструкции пользователя.'
+        : 'Системный промпт возвращён к стандартному.', 'ok');
+      renderSettings();
+      if (PCB.updatePromptState) PCB.updatePromptState();
+      if (PCB.updateUI) PCB.updateUI();
+    } else {
+      st.promptSettingsMsg = d.error || ('Не удалось сохранить системный промпт (HTTP ' + res.httpStatus + ').');
+      st.promptSettingsMsgType = 'err';
       renderSettings();
     }
   }
@@ -765,6 +1239,29 @@
       openSettings();
     });
     r.settingsClose.addEventListener('click', closeSettings);
+    r.setCloseX.addEventListener('click', closeSettings);
+    r.settingsOverlay.addEventListener('click', (e) => {
+      if (e.target === r.settingsOverlay) closeSettings();
+    });
+    r.settingsOverlay.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (r.promptConfirm && !r.promptConfirm.classList.contains('hidden')) closePromptConfirm();
+      else closeSettings();
+    });
+    r.setResultSpeed.addEventListener('input', updateSpeedPreview);
+    r.setGeneralSave.addEventListener('click', () => { saveGeneralSettings(); });
+    r.setPromptSave.addEventListener('click', () => { openPromptConfirm('save'); });
+    r.setPromptReset.addEventListener('click', () => { openPromptConfirm('reset'); });
+    r.setPromptPreviewDetails.addEventListener('toggle', () => {
+      if (r.setPromptPreviewDetails.open) refreshPromptPreview();
+    });
+    r.promptConfirmCancel.addEventListener('click', closePromptConfirm);
+    r.promptConfirmOk.addEventListener('click', () => { confirmPromptAction(); });
+    r.promptConfirm.addEventListener('click', (e) => {
+      if (e.target === r.promptConfirm) closePromptConfirm();
+    });
     r.setGhSave.addEventListener('click', () => { saveGithubToken(); });
     r.setGhClear.addEventListener('click', () => { clearGithubToken(); });
     r.setGhToken.addEventListener('keydown', (e) => {
@@ -797,6 +1294,10 @@
     closeSettings,
     saveGithubToken,
     clearGithubToken,
+    saveGeneralSettings,
+    openPromptConfirm,
+    closePromptConfirm,
+    confirmPromptAction,
   };
   PCB.buildUi = () => {
     buildUi();

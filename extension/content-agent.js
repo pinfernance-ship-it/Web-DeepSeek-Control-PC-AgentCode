@@ -608,6 +608,14 @@
     if (ok) {
       st.health = r.data;
       st.connected = true;
+      const sp = Number(r.data.result_pause_chars_per_sec);
+      if (Number.isFinite(sp) && sp >= 10 && sp <= 5000) {
+        const value = Math.round(sp);
+        if (PCB.RESULT_PAUSE_CHARS_PER_SEC !== value) {
+          PCB.RESULT_PAUSE_CHARS_PER_SEC = value;
+          st.resultPauseCharsPerSec = value;
+        }
+      }
       const ghInfo = r.data.github && typeof r.data.github === 'object' ? r.data.github : null;
       if (ghInfo) {
         const wasConfigured = st.githubConfigured;

@@ -37,18 +37,39 @@ function parseExtraRoots() {
     .map((s) => path.resolve(ROOT, s));
 }
 
+function readConfigObject() {
+  try {
+    const raw = fs.readFileSync(CONFIG_FILE, 'utf8').replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch { /* ignore */ }
+  return {};
+}
+
+function writeConfigObject(data) {
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
+
 /* Запись токена GitHub в config.json (используется окном «Настройки»).
    Пустая строка удаляет поле githubToken. Остальные поля не трогаем. */
 function writeGithubToken(token) {
-  let data = {};
-  try {
-    const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed;
-  } catch { data = {}; }
+  const data = readConfigObject();
   const value = String(token || '').trim();
   if (value) data.githubToken = value;
   else delete data.githubToken;
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  writeConfigObject(data);
+}
+
+/* Запись общих настроек моста в config.json. Остальные поля (токены, порт и т.п.)
+   сохраняются как есть. */
+function writeSettings(fields) {
+  const data = readConfigObject();
+  for (const key of Object.keys(fields || {})) {
+    const value = fields[key];
+    if (value === undefined) continue;
+    data[key] = value;
+  }
+  writeConfigObject(data);
 }
 
 const envGithubToken = String(process.env.PC_BRIDGE_GITHUB_TOKEN || '').trim();
@@ -69,12 +90,18 @@ const config = {
   maxResultChars: Number(fileConfig.maxResultChars || 10000),
   defaultCommandTimeoutMs: Number(fileConfig.defaultCommandTimeoutMs || 120000),
   maxCommandTimeoutMs: Number(fileConfig.maxCommandTimeoutMs || 600000),
+  systemPromptExtra: typeof fileConfig.systemPromptExtra === 'string' ? fileConfig.systemPromptExtra : '',
+  resultPauseCharsPerSec: (() => {
+    const n = Number(fileConfig.resultPauseCharsPerSec);
+    return Number.isFinite(n) && n >= 10 && n <= 5000 ? Math.round(n) : 300;
+  })(),
   githubEnvToken: envGithubToken,
   githubConfigToken: fileGithubToken,
   githubTokenSource: envGithubToken ? 'env' : (fileGithubToken ? 'config' : ''),
   githubApiBase: String(process.env.PC_BRIDGE_GITHUB_API || fileConfig.githubApiBase || 'https://api.github.com').trim().replace(/\/+$/, ''),
   githubRepo: String(process.env.PC_BRIDGE_GITHUB_REPO || fileConfig.githubRepo || '').trim(),
   writeGithubToken,
+  writeSettings,
 };
 
 module.exports = config;

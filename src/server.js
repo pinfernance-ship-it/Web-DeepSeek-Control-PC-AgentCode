@@ -12,7 +12,7 @@ const { GitHubClient, isValidRepo, parseRepo } = require('./github');
 const state = require('./state');
 
 const stateFile = state.statePath(config.ROOT, config.port);
-const workspace = createWorkspace(config.workspace, config.extraRoots);
+let workspace = createWorkspace(config.workspace, config.extraRoots);
 const browser = new BrowserManager({
   chromePath: config.chromePath,
   profileDir: config.browserProfileDir,
@@ -245,15 +245,73 @@ async function githubReposPayload() {
   }
 }
 
+function cleanSettingPath(value) {
+  let s = String(value == null ? '' : value).trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  s = s.replace(/%([^%]+)%/g, (m, name) => process.env[name] || m);
+  return s;
+}
+
+function requireDirSetting(raw, label) {
+  const cleaned = cleanSettingPath(raw);
+  if (!cleaned) throw new ToolError(label + ': путь не указан.');
+  const abs = path.resolve(cleaned);
+  let st;
+  try {
+    st = fs.statSync(abs);
+  } catch {
+    throw new ToolError(label + ': папка не найдена — ' + abs);
+  }
+  if (!st.isDirectory()) throw new ToolError(label + ': это не папка — ' + abs);
+  return abs;
+}
+
+function ensureDirSetting(raw, fallback, label) {
+  const cleaned = cleanSettingPath(raw);
+  const abs = path.resolve(cleaned || fallback);
+  try {
+    fs.mkdirSync(abs, { recursive: true });
+    if (!fs.statSync(abs).isDirectory()) throw new Error('это не папка');
+  } catch (e) {
+    throw new ToolError(label + ': не удалось создать папку ' + abs + ' (' + String((e && e.message) || e) + ').');
+  }
+  return abs;
+}
+
+function promptRevision(ghConfigured) {
+  const h = crypto.createHash('sha256');
+  h.update('pcbridge-prompt-v5\n');
+  h.update(String(config.systemPromptExtra || ''));
+  h.update('\n' + workspace.display);
+  h.update('\n' + workspace.roots.join('\n'));
+  h.update('\n' + config.screenshotsDir);
+  h.update('\n' + (ghConfigured ? 'gh1' : 'gh0'));
+  h.update('\n' + (selectedRepo || ''));
+  return h.digest('hex').slice(0, 12);
+}
+
 async function settingsPayload() {
   const info = await github.authInfo();
+  const roots = workspace.roots;
+  const ghConfigured = !!info.configured;
   return {
     ok: true,
     version: '1.2.0',
     workspace: workspace.display,
-    allowed_roots: workspace.roots,
+    extra_roots: roots.slice(1),
+    allowed_roots: roots,
     screenshots_dir: config.screenshotsDir,
     browser_profile_dir: config.browserProfileDir,
+    default_command_timeout_ms: config.defaultCommandTimeoutMs,
+    max_command_timeout_ms: config.maxCommandTimeoutMs,
+    open_browser_on_start: !!config.openBrowserOnStart,
+    create_desktop_shortcut: !!config.createDesktopShortcut,
+    system_prompt_extra: config.systemPromptExtra || '',
+    system_prompt_rev: promptRevision(ghConfigured),
+    result_pause_chars_per_sec: config.resultPauseCharsPerSec,
+    config_file: config.CONFIG_FILE,
     github: { ...info, selected_repo: selectedRepo, env_override: github.hasEnvToken },
   };
 }
@@ -314,6 +372,9 @@ const server = http.createServer(async (req, res) => {
         allowed_roots: workspace.roots,
         screenshots_dir: config.screenshotsDir,
         browser_profile_dir: config.browserProfileDir,
+        system_prompt_extra: config.systemPromptExtra || '',
+        system_prompt_rev: promptRevision(!!tokenInfo.token),
+        result_pause_chars_per_sec: config.resultPauseCharsPerSec,
         github: {
           configured: !!tokenInfo.token,
           source: tokenInfo.source || '',
@@ -343,6 +404,74 @@ const server = http.createServer(async (req, res) => {
 
     if (method === 'GET' && url.pathname === '/api/settings') {
       sendJson(res, 200, await settingsPayload());
+      return;
+    }
+
+    if (method === 'POST' && url.pathname === '/api/settings/general') {
+      const body = await readJson(req);
+      const wsPath = requireDirSetting(body.workspace, 'Рабочая папка');
+      let extraInput = body.extraRoots;
+      if (typeof extraInput === 'string') extraInput = extraInput.split(/\r?\n/);
+      if (!Array.isArray(extraInput)) extraInput = [];
+      const extraRoots = [];
+      for (const item of extraInput) {
+        if (item == null || String(item).trim() === '') continue;
+        extraRoots.push(requireDirSetting(item, 'Дополнительная папка'));
+      }
+      let nextWorkspace;
+      try {
+        nextWorkspace = createWorkspace(wsPath, extraRoots);
+      } catch (e) {
+        throw new ToolError(String((e && e.message) || e));
+      }
+      const shotsDir = ensureDirSetting(body.screenshotsDir, path.join(config.ROOT, 'screenshots'), 'Папка скриншотов');
+      const profileDir = ensureDirSetting(body.browserProfileDir, path.join(config.ROOT, 'browser-profile'), 'Профиль Chrome');
+      const defMs = Number(body.defaultCommandTimeoutMs);
+      const maxMs = Number(body.maxCommandTimeoutMs);
+      if (!Number.isInteger(defMs) || defMs < 1000 || defMs > 3600000) {
+        throw new ToolError('Таймаут по умолчанию должен быть целым числом от 1 до 3600 секунд.');
+      }
+      if (!Number.isInteger(maxMs) || maxMs < 1000 || maxMs > 3600000) {
+        throw new ToolError('Максимальный таймаут должен быть целым числом от 1 до 3600 секунд.');
+      }
+      if (defMs > maxMs) throw new ToolError('Таймаут по умолчанию не может быть больше максимального таймаута.');
+      const speed = Number(body.resultPauseCharsPerSec);
+      if (!Number.isInteger(speed) || speed < 10 || speed > 5000) {
+        throw new ToolError('Скорость отправки результатов должна быть целым числом от 10 до 5000 символов/с.');
+      }
+      const openBrowserOnStart = body.openBrowserOnStart !== false;
+      const createDesktopShortcut = body.createDesktopShortcut !== false;
+      const patch = {
+        workspace: wsPath,
+        extraRoots,
+        screenshotsDir: shotsDir,
+        browserProfileDir: profileDir,
+        defaultCommandTimeoutMs: defMs,
+        maxCommandTimeoutMs: maxMs,
+        resultPauseCharsPerSec: speed,
+        openBrowserOnStart,
+        createDesktopShortcut,
+      };
+      config.writeSettings(patch);
+      Object.assign(config, patch);
+      workspace = nextWorkspace;
+      browser.screenshotsDir = shotsDir;
+      browser.profileDir = profileDir;
+      log(`Настройки моста сохранены: рабочая папка ${workspace.display}, скорость отправки результатов ${speed} симв./с`);
+      sendJson(res, 200, { ok: true, saved: true, settings: await settingsPayload() });
+      return;
+    }
+
+    if (method === 'POST' && url.pathname === '/api/settings/system-prompt') {
+      const body = await readJson(req);
+      if (body.confirm !== true) throw new ToolError('Изменение системного промпта нужно подтвердить.');
+      if (typeof body.extra !== 'string') throw new ToolError('Не передан текст дополнительных инструкций.');
+      const extra = body.extra.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+      if (extra.length > 20000) throw new ToolError('Дополнительные инструкции слишком длинные (максимум 20000 символов).');
+      config.writeSettings({ systemPromptExtra: extra });
+      config.systemPromptExtra = extra;
+      log(extra ? 'Системный промпт: сохранены дополнительные инструкции пользователя.' : 'Системный промпт: дополнительные инструкции очищены (стандартный промпт).');
+      sendJson(res, 200, { ok: true, saved: true, settings: await settingsPayload() });
       return;
     }
 

@@ -39,7 +39,7 @@ The extension panel itself is in Russian, so for the button names I'll give the 
 2. Optionally click “Send system prompt” («Отправить системный промпт»). The extension sends a single service message to the chat, DeepSeek replies with a short “Готов” (“Ready”), and the button will show that the prompt is already in this chat. The agent doesn't start from this, and whatever you had in the input box stays put. You can skip it too: in that case the extension adds the instruction to your task on its own and just hides it visually.
 3. Turn on “Agent enabled” («Агент включён»).
 4. Type your task in the regular input box and hit Enter. The extension intercepts the send and posts it as a normal message, with no service add-ons.
-5. From there DeepSeek answers with a `pc` block containing a JSON call, the extension runs it through the bridge and sends the result back to the chat as a `[PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT]` message. Before sending, the extension pauses based on the size of the result: 5 seconds plus 1 second per 300 characters, with ±20% random jitter and a 20-second cap. The follow-up note in the result message (reminding DeepSeek to answer with a `pc` block or a final reply) is worded differently every time, so the messages don't look copy-pasted. The panel shows the countdown, and “Stop” interrupts it. This goes on until DeepSeek writes a final answer with no call.
+5. From there DeepSeek answers with a `pc` block containing a JSON call, the extension runs it through the bridge and sends the result back to the chat as a `[PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT]` message. Before sending, the extension pauses based on the size of the result: 5 seconds plus the result length divided by the configured speed (300 characters per second by default, adjustable in settings), with ±20% random jitter and a 20-second cap. The follow-up note in the result message (reminding DeepSeek to answer with a `pc` block or a final reply) is worded differently every time, so the messages don't look copy-pasted. The panel shows the countdown, and “Stop” interrupts it. This goes on until DeepSeek writes a final answer with no call.
 6. The agent stays enabled after that and waits for the next task. Turn it off with the “Agent enabled” toggle or the “Stop” («Стоп») button.
 
 ## What you see in the chat
@@ -48,7 +48,7 @@ Service messages and tool calls never leave the DOM — DeepSeek and the extensi
 
 If DeepSeek sends a call as DSML service tokens instead of a `pc` block, the parser still digs out the valid JSON and runs it, and swaps the raw text for a chip. Broken DSML counts as a format error. Reasoning tags that leak into the text get hidden too and never make it into reply parsing. Regular code blocks (say, `js`) and malformed `pc` blocks stay on screen as they are.
 
-The system prompt is scoped to a single chat and tagged with the protocol version. If the chat holds an older version, the panel acts as if there's no prompt. When you switch to another chat, it re-checks whether the prompt is there.
+The system prompt is scoped to a single chat and tagged with the protocol version and a prompt edition hash (your extra instructions, the working and allowed folders, the screenshots folder, and whether GitHub is connected). If the chat holds an older version or edition, the panel acts as if there's no prompt and the next task is sent with the full up-to-date instruction. When you switch to another chat, it re-checks whether the prompt is there.
 
 ## Confirmations
 
@@ -91,12 +91,20 @@ A few things worth knowing:
 
 ## Settings
 
-Click the gear (⚙) next to the panel title to open the settings window. It has two parts. The first is GitHub: the connection status, a field for a personal access token, “Save token” («Сохранить токен») and “Clear token” («Очистить токен»), plus a link to GitHub's token page. Saving checks the token with GitHub before writing it to `config.json`; clearing removes it and resets the selected repository. If the token comes from the `PC_BRIDGE_GITHUB_TOKEN` environment variable, the window says so and locks the field and buttons. The second part is read-only info about the bridge: version, working folder, allowed folders, screenshots folder and Chrome profile folder.
+Click the gear (⚙) next to the panel title to open the settings window. It has three cards and a collapsible bridge summary:
+
+- **General** («Основные»): the working folder, extra allowed folders (one per line), a speed slider for sending tool results (characters per second, with a preview of how long a 1000-character result takes), and — under “Advanced parameters” — the screenshots folder, Chrome profile folder, default and maximum command timeouts in seconds, and the “open chat on start” / “desktop shortcut” switches. Everything saves to `config.json` and applies immediately, no restart needed. The working folder and extra folders must already exist. If the change alters the prompt (working folder, allowed folders, screenshots folder), the window reminds you to send the system prompt to the chat again.
+- **System prompt** («Системный промпт»): a text area for your own extra instructions, which are appended to the end of the built-in prompt; the built-in text with the tool rules and protocol marker stays intact and can be previewed read-only. “Save prompt” and “Reset to standard” ask for confirmation first (“Are you sure you want to change the system prompt?”). After the prompt changes, the next task in an old chat is sent with the full updated instruction until you resend the prompt.
+- **GitHub**: the connection status, a field for a personal access token, “Save token” («Сохранить токен») and “Clear token” («Очистить токен»), plus a link to GitHub's token page. Saving checks the token with GitHub before writing it to `config.json`; clearing removes it and resets the selected repository. If the token comes from the `PC_BRIDGE_GITHUB_TOKEN` environment variable, the window says so and locks the field and buttons.
+
+The summary at the bottom shows the bridge version, working folder, allowed folders, screenshots and Chrome profile folders, the current result-send speed, the prompt edition, and the path to `config.json`.
 
 `config.json` is created on first launch, and `config.example.json` has an example of every field. The ones that matter most:
 
 - `workspace` — main working folder, relative paths are resolved from it;
-- `extraRoots` — extra allowed folders, e.g. `["C:\\Users\\YourName\\Desktop"]`. The folders have to exist; restart the bridge after editing;
+- `extraRoots` — extra allowed folders, e.g. `["C:\\Users\\YourName\\Desktop"]`. The folders have to exist;
+- `systemPromptExtra` — your additional instructions appended to the built-in system prompt (empty by default);
+- `resultPauseCharsPerSec` — result-send speed in characters per second, 10–5000 (300 by default). The pause is 5 seconds plus the result length divided by this speed, ±20% jitter, 20-second cap;
 - `port` and `token` — bridge port and token. `extension\config.js` has to match them; `node scripts\init-config.js` syncs it (or just restart `start-bridge.cmd`);
 - `openBrowserOnStart` and `createDesktopShortcut` — whether to open the chat on start and create the shortcut (both `true` by default);
 - `screenshotsDir`, `browserProfileDir`, `maxResultChars`, `defaultCommandTimeoutMs`, `maxCommandTimeoutMs` — folders and limits;
@@ -151,7 +159,7 @@ src/
   github.js               GitHub REST API client (token, repos, files, issues, PRs)
   browser.js              controlled Chrome
   workspace.js            path confinement
-  config.js               loads config.json, writes the GitHub token
+  config.js               loads config.json, writes settings and the GitHub token
   state.js                state file (whether the extension has connected, selected repository)
 extension/
   manifest.json           MV3, version 1.4.2

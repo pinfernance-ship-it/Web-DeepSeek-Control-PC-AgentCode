@@ -76,6 +76,15 @@
     githubSettingsMsg: '',
     githubSettingsMsgType: '',
     bridgeInfo: null,
+    bridgeSettings: null,
+    generalSettingsSaving: false,
+    generalSettingsMsg: '',
+    generalSettingsMsgType: '',
+    promptSettingsSaving: false,
+    promptSettingsMsg: '',
+    promptSettingsMsgType: '',
+    promptConfirmAction: null,
+    resultPauseCharsPerSec: 300,
   };
 
   PCB.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
