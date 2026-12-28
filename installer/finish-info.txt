@@ -1,0 +1,16 @@
+﻿PC Bridge for DeepSeek установлен.
+
+Остался один разовый шаг — загрузить расширение в Chrome:
+
+1. Откройте в Chrome адрес  chrome://extensions
+2. Включите «Режим разработчика» (справа вверху).
+3. Нажмите «Загрузить распакованное расширение» и выберите папку extension
+   внутри папки установки:
+   %LOCALAPPDATA%\Programs\PC Bridge for DeepSeek\extension
+   (быстрый доступ: Пуск → PC Bridge for DeepSeek → «Открыть папку расширения для Chrome»).
+4. Вернитесь на вкладку  https://chat.deepseek.com  и нажмите F5.
+
+Готово. Дальше запускайте PC Bridge ярлыком на рабочем столе или из меню «Пуск»:
+мост стартует, Chrome открывает чат DeepSeek, расширение уже на месте.
+
+Если Chrome ещё не установлен — установите его с https://www.google.com/chrome/ и запустите ярлык PC Bridge снова.

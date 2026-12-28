@@ -1,0 +1,16 @@
+{
+  "name": "deepseek-pc-bridge",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Local bridge that lets DeepSeek web chat use files and terminal on this PC (via a Chrome extension).",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

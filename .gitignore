@@ -1,0 +1,19 @@
+# Локальные секреты и конфиги (создаются автоматически через scripts/init-config.js)
+/config.json
+/extension/config.js
+
+# Локальные данные и зависимости
+/node_modules/
+/runtime/
+/browser-profile/
+/screenshots/
+/.pcbridge-state*.json
+*.log
+
+# Сборка установщика
+/build/
+/dist/
+
+# Личные рабочие заметки
+/PLAN.md
+/SYSTEM_PROMPT.txt

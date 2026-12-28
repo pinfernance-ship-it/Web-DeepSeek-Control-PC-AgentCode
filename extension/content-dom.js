@@ -1,0 +1,786 @@
+'use strict';
+
+/* PC Bridge — работа с DOM DeepSeek: композер, отправка, разбор ответов, вложения */
+
+(() => {
+  const PCB = (window.__pcBridge = window.__pcBridge || {});
+  if (PCB.domLoaded) return;
+  PCB.domLoaded = true;
+
+  const ASSISTANT_SEL = '.ds-assistant-message-main-content';
+  const NON_SEND_RE = /(attach|upload|file|paperclip|прикреп|файл|скрепк|voice|mic|микрофон|audio|голос|search|поиск|deep\s*think|reason|think|research|инструмент|tools?|web)/i;
+
+  function isVisible(el) {
+    if (!el || !el.isConnected) return false;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+    if (Number(style.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 2 && r.height > 2;
+  }
+
+  function notInPanel(el) {
+    const host = PCB.host;
+    return !host || !host.contains(el);
+  }
+
+  function findComposer() {
+    if (!document.documentElement) return null;
+
+    const primary = Array.from(document.querySelectorAll('textarea[name="search"]'))
+      .filter((el) => notInPanel(el) && isVisible(el));
+    if (primary.length) return primary[primary.length - 1];
+
+    const areas = Array.from(document.querySelectorAll('textarea'))
+      .filter((el) => notInPanel(el) && isVisible(el) && !el.disabled && !el.readOnly);
+    if (areas.length) {
+      let best = null;
+      let bestScore = -1;
+      for (const el of areas) {
+        const ph = (el.getAttribute('placeholder') || '') + ' ' + (el.getAttribute('aria-label') || '');
+        let score = 0;
+        if (/DeepSeek|Сообщение|Message|Спроси|Ask|Чат|Chat/i.test(ph)) score += 5;
+        const r = el.getBoundingClientRect();
+        if (r.width >= 240) score += 2;
+        if (r.bottom >= innerHeight * 0.5) score += 1;
+        if (score > bestScore) { bestScore = score; best = el; }
+      }
+      if (best) return best;
+    }
+
+    const editables = Array.from(document.querySelectorAll('[contenteditable="true"], [role="textbox"]'))
+      .filter((el) => notInPanel(el) && isVisible(el));
+    if (editables.length) return editables[editables.length - 1];
+
+    return null;
+  }
+
+  function getComposerText(el) {
+    if (!el) return '';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return el.value || '';
+    return el.innerText || el.textContent || '';
+  }
+
+  function setComposerText(el, text) {
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (desc && desc.set) desc.set.call(el, text); else el.value = text;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    document.execCommand('insertText', false, text);
+  }
+
+  function composerStillHas(el, text) {
+    if (!el) return false;
+    const cur = String(getComposerText(el) || '').trim();
+    const wanted = String(text || '').trim();
+    if (!cur) return false;
+    return cur === wanted;
+  }
+
+  function collectButtons(root) {
+    return Array.from(root.querySelectorAll('button, [role="button"]'))
+      .filter((b) => notInPanel(b) && isVisible(b));
+  }
+
+  function getComposerContainer(composerEl, minButtons) {
+    let node = composerEl;
+    let fallback = null;
+    for (let depth = 0; depth < 10 && node && node !== document.body && node !== document.documentElement; depth++) {
+      node = node.parentElement;
+      if (!node) break;
+      const btns = collectButtons(node);
+      if (btns.length >= minButtons) return node;
+      if (btns.length >= 1 && !fallback) fallback = node;
+    }
+    return fallback;
+  }
+
+  function labelOfButton(b) {
+    return ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.textContent || '')).trim();
+  }
+
+  function findSendButton(composerEl) {
+    if (!composerEl) return null;
+    const container = getComposerContainer(composerEl, 2) || getComposerContainer(composerEl, 1);
+    if (!container) return null;
+    const all = collectButtons(container);
+    const enabled = all.filter((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true');
+    const pool = enabled.length ? enabled : all;
+    if (!pool.length) return null;
+
+    const labeled = pool.find((b) => /отправ|send|submit/i.test(labelOfButton(b)) && !NON_SEND_RE.test(labelOfButton(b)));
+    if (labeled) return labeled;
+
+    const candidates = pool.filter((b) => !NON_SEND_RE.test(labelOfButton(b)));
+    if (!candidates.length) return null;
+
+    let best = candidates[0];
+    let bestRect = best.getBoundingClientRect();
+    for (let i = 1; i < candidates.length; i++) {
+      const b = candidates[i];
+      const r = b.getBoundingClientRect();
+      if (r.right > bestRect.right + 4 || (Math.abs(r.right - bestRect.right) <= 4 && r.bottom >= bestRect.bottom)) {
+        best = b;
+        bestRect = r;
+      }
+    }
+    return best;
+  }
+
+  function dispatchEnter(el) {
+    const init = {
+      key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
+      bubbles: true, cancelable: true, composed: true, view: window,
+    };
+    el.dispatchEvent(new KeyboardEvent('keydown', init));
+    el.dispatchEvent(new KeyboardEvent('keypress', init));
+    el.dispatchEvent(new KeyboardEvent('keyup', init));
+  }
+
+  async function internalSend(text) {
+    const st = PCB.state;
+    const sleep = PCB.sleep;
+    const el = findComposer();
+    if (!el) return { ok: false, error: 'Не найдено поле ввода сообщения DeepSeek.' };
+
+    st.internalSending = true;
+    try {
+      el.focus();
+      setComposerText(el, text);
+      await sleep(90);
+
+      const cur = findComposer() || el;
+      cur.focus();
+      dispatchEnter(cur);
+      await sleep(380);
+
+      let after = findComposer();
+      if (composerStillHas(after, text)) {
+        const btn = findSendButton(after || cur);
+        if (btn) {
+          btn.click();
+          await sleep(520);
+        }
+      }
+
+      after = findComposer();
+      if (composerStillHas(after, text)) {
+        return { ok: false, error: 'Не удалось отправить сообщение в чат DeepSeek (поле ввода не очистилось).' };
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: 'Ошибка отправки сообщения: ' + String((e && e.message) || e) };
+    } finally {
+      st.internalSending = false;
+    }
+  }
+
+  /* ---------- чтение ответов DeepSeek ---------- */
+
+  /* Блоки рассуждений DeepSeek («Думал N секунд», thinking/reasoning) не являются
+     ответом: их нельзя учитывать при определении финального ответа и при поиске pc-блока. */
+  const THINK_SEL = [
+    '.ds-think-content',
+    '[class*="think-content" i]',
+    '[class*="thinking" i]',
+    '[class*="reasoning" i]',
+    '[class*="reason-content" i]',
+    '[class*="thought" i]',
+    '[data-role="thinking"]',
+    '[data-role="reasoning"]',
+    '[data-testid*="think" i]',
+    '[data-testid*="reason" i]',
+    '[aria-label*="Думал"]',
+    '[aria-label*="Thinking"]',
+    '[aria-label*="Reasoning"]',
+  ].join(',');
+
+  function getAssistantNodes() {
+    return Array.from(document.querySelectorAll(ASSISTANT_SEL)).filter(notInPanel);
+  }
+
+  function cloneAnswerRoot(el) {
+    if (!el) return null;
+    const clone = el.cloneNode(true);
+    try {
+      Array.from(clone.querySelectorAll(THINK_SEL + ', [data-pcb-ui]')).forEach((n) => n.remove());
+    } catch { /* ignore */ }
+    return clone;
+  }
+
+  /* Модель иногда выводит теги размышлений как обычный текст (не в блоке
+     рассуждений DeepSeek). Для парсера такой текст — не часть ответа. */
+  function stripLeakedThink(text) {
+    let t = String(text || '');
+    t = t.replace(/<\s*think(?:ing)?\s*>[\s\S]*?<\s*\/\s*think(?:ing)?\s*>/gi, ' ');
+    t = t.replace(/<\s*\/?\s*think(?:ing)?\b[^>]*>/gi, ' ');
+    return t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function answerTextFromRoot(root) {
+    if (!root) return '';
+    return stripLeakedThink(String(root.innerText || root.textContent || ''));
+  }
+
+  function getAnswerText(el) {
+    return answerTextFromRoot(cloneAnswerRoot(el));
+  }
+
+  function snapshotAssistant() {
+    const nodes = getAssistantNodes();
+    const last = nodes[nodes.length - 1] || null;
+    return {
+      nodes: new Set(nodes),
+      count: nodes.length,
+      lastText: last ? getAnswerText(last) : '',
+    };
+  }
+
+  function findNewReplyNode(before) {
+    const nodes = getAssistantNodes();
+    if (!nodes.length) return null;
+    const last = nodes[nodes.length - 1];
+    const text = getAnswerText(last);
+    if (!before.nodes.has(last)) return last;
+    if (nodes.length > before.count && text !== before.lastText) return last;
+    if (text !== before.lastText) return last;
+    return null;
+  }
+
+  function isGenerating() {
+    const composer = findComposer();
+    if (!composer) return false;
+    const container = getComposerContainer(composer, 1) || composer.parentElement;
+    if (!container) return false;
+    return collectButtons(container).some((b) => /(stop|стоп|останов|прервать)/i.test(labelOfButton(b)));
+  }
+
+  function tryParseToolJson(code) {
+    const raw = String(code || '').trim();
+    if (!raw) return { ok: false, error: 'Пустой блок pc.' };
+    let obj;
+    try {
+      obj = JSON.parse(raw);
+    } catch (e) {
+      return { ok: false, error: 'JSON в блоке pc не разобран (' + e.message + '). Нужен ровно один JSON-объект вида {"tool":"...","args":{...}}.' };
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      return { ok: false, error: 'В блоке pc должен быть JSON-объект вида {"tool":"...","args":{...}}.' };
+    }
+    if (typeof obj.tool !== 'string' || PCB.TOOL_NAMES.indexOf(obj.tool) === -1) {
+      return { ok: false, error: 'Неизвестный инструмент: ' + JSON.stringify(obj.tool) + '. Доступные: ' + PCB.TOOL_NAMES.join(', ') + '.' };
+    }
+    let args = obj.args;
+    if (args === undefined || args === null) args = {};
+    if (typeof args !== 'object' || Array.isArray(args)) {
+      return { ok: false, error: 'Поле args должно быть JSON-объектом.' };
+    }
+    return { ok: true, tool: obj.tool, args, raw };
+  }
+
+  const UNKNOWN_TOOL_LANGS = new Set(['', 'text', 'txt', 'plaintext', 'plain']);
+
+  function isToolBlockLang(lang) {
+    return lang === 'pc' || lang === 'json' || lang === 'jsonc' || UNKNOWN_TOOL_LANGS.has(lang);
+  }
+
+  function normalizeCodeLang(infoText, blockEl, preEl, codeEl) {
+    const raw = String(infoText || '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/[\u200b-\u200d\ufeff]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    const els = [blockEl, preEl, codeEl].filter(Boolean);
+    const classes = els.map((n) => String(n.getAttribute('class') || '')).join(' ');
+    const cm = /(?:^|\s)(?:language|lang)-([a-z0-9_+#-]+)/i.exec(classes);
+    if (cm) return cm[1].toLowerCase();
+    const dataVals = els
+      .map((n) => String(n.getAttribute('data-lang') || n.getAttribute('data-language') || '').trim().toLowerCase())
+      .filter(Boolean);
+    if (dataVals.length) return dataVals[0].replace(/^(language|lang)-?/, '');
+    if (!raw) return '';
+    /* В шапке блока могут оказаться подписи кнопок «Копировать»/«Скачать» (в т.ч. без пробелов). */
+    if (/^pc(?=$|[^a-z0-9_+#-])/i.test(raw) || /^pc(?:copy|download|копир|скач)/i.test(raw) || /\bpc\b/i.test(raw)) return 'pc';
+    /* Убираем подписи кнопок, чтобы не принять «Копировать» за язык блока. */
+    const cleaned = raw.replace(/(?:скопировать|копировать|поделиться|скачать|copy|download|share|edit|редактировать|обернуть|wrap)/gi, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return '';
+    const m = /^[^a-z0-9_+#-]*([a-z0-9_+#-]+)/i.exec(cleaned);
+    if (!m) return '';
+    const token = m[1].toLowerCase();
+    return token.length <= 24 ? token : '';
+  }
+
+  function cleanHeaderText(s) {
+    return String(s || '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/[\u200b-\u200d\ufeff]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function looksLikeCodeHeader(s) {
+    if (!s || s.length > 100) return false;
+    if (/(copy|download|share|edit|wrap|копир|скач|подел|редакт|оберн)/i.test(s)) return true;
+    if (/^[a-z0-9_+#.-]{1,20}$/i.test(s)) return true;
+    return false;
+  }
+
+  function textOutsidePre(container, pre) {
+    let out = '';
+    try {
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        const t = n.nodeValue;
+        if (!t || !t.trim()) continue;
+        if (pre.contains(n)) continue;
+        const pe = n.parentElement;
+        if (pe && pe.closest && pe.closest('[data-pcb-ui]')) continue;
+        out += (out ? ' ' : '') + t.trim();
+        if (out.length > 400) break;
+      }
+    } catch { /* ignore */ }
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  function findHeaderText(root, pre) {
+    let anc = pre.parentElement;
+    let steps = 0;
+    while (anc && anc !== root && steps < 8) {
+      if (anc.querySelectorAll('pre').length > 1) break;
+      const info = anc.querySelector('.md-code-block-infostring, [class*="infostring" i], [class*="info-string" i], [class*="code-info" i]');
+      if (info && !info.contains(pre) && !pre.contains(info)) {
+        const t = cleanHeaderText(info.textContent);
+        if (t) return t;
+      }
+      const outside = cleanHeaderText(textOutsidePre(anc, pre));
+      if (outside) {
+        if (looksLikeCodeHeader(outside)) return outside;
+        if (outside.length > 8) break;
+      }
+      anc = anc.parentElement;
+      steps++;
+    }
+    return '';
+  }
+
+  function attrCandidates(root, pre, codeEl) {
+    const els = [];
+    if (pre) els.push(pre);
+    if (codeEl && codeEl !== pre) els.push(codeEl);
+    try {
+      const legacy = pre.closest ? pre.closest('.md-code-block') : null;
+      if (legacy) els.push(legacy);
+    } catch { /* ignore */ }
+    let n = pre.parentElement;
+    for (let i = 0; i < 2 && n && n !== root; i++, n = n.parentElement) {
+      if (n.querySelectorAll('pre').length === 1) els.push(n);
+    }
+    return els;
+  }
+
+  function detectBlockLang(root, pre, codeEl) {
+    const cands = attrCandidates(root, pre, codeEl);
+    for (const el of cands) {
+      const l = normalizeCodeLang('', el, null, null);
+      if (l) return l;
+    }
+    const header = findHeaderText(root, pre);
+    if (header) {
+      const l = normalizeCodeLang(header, cands[0], null, null);
+      if (l) return l;
+    }
+    return '';
+  }
+
+  function extractBlocks(root) {
+    if (!root) return [];
+    const out = [];
+    const pres = Array.from(root.querySelectorAll('pre'));
+    for (const pre of pres) {
+      const codeEl = pre.querySelector('code') || pre;
+      const lang = detectBlockLang(root, pre, codeEl);
+      out.push({ lang, code: String(codeEl.textContent || pre.textContent || '') });
+    }
+    if (!pres.length) {
+      /* Старая разметка без <pre> (на всякий случай). */
+      for (const b of Array.from(root.querySelectorAll('.md-code-block'))) {
+        const info = b.querySelector('.md-code-block-infostring, [class*="infostring" i], [class*="info-string" i]');
+        const lang = normalizeCodeLang(info ? info.textContent : '', b, null, null);
+        const codeEl = b.querySelector('code') || b;
+        out.push({ lang, code: String(codeEl.textContent || '') });
+      }
+    }
+    return out;
+  }
+
+  function describeStructure(root, blocks) {
+    const pres = Array.from(root.querySelectorAll('pre'));
+    if (!pres.length && !blocks.length) return '';
+    const chainOf = (pre) => {
+      const parts = [];
+      let n = pre;
+      for (let d = 0; d < 4 && n && n !== root; d++, n = n.parentElement) {
+        const cls = String(n.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 3).join('.');
+        parts.push(n.tagName.toLowerCase() + (cls ? '.' + cls : ''));
+      }
+      return parts.join('<');
+    };
+    const shown = pres.slice(0, 3).map(chainOf).join(' | ');
+    return 'pre=' + pres.length + ', blocks=' + blocks.length + (shown ? '; ' + shown.slice(0, 400) : '');
+  }
+
+  function scanToolJsonInText(raw) {
+    const found = [];
+    const re = /\{\s*"tool"\s*:/g;
+    let m;
+    while ((m = re.exec(raw))) {
+      const start = m.index;
+      let depth = 0;
+      let inStr = false;
+      let esc = false;
+      let end = -1;
+      for (let i = start; i < raw.length; i++) {
+        const ch = raw[i];
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === '"') inStr = false;
+          continue;
+        }
+        if (ch === '"') { inStr = true; continue; }
+        if (ch === '{') depth++;
+        else if (ch === '}') {
+          depth--;
+          if (depth === 0) { end = i; break; }
+        }
+      }
+      if (end === -1) continue;
+      const p = tryParseToolJson(raw.slice(start, end + 1));
+      if (p.ok) found.push(p);
+    }
+    return found;
+  }
+
+  /* Иногда модель вместо блока pc присылает вызов служебными токенами DSML
+     (например, <|DSML|tool_calls><|DSML|invoke name="pc"> ... JSON ...).
+     Это не штатный формат, но если внутри есть ровно один валидный JSON
+     инструмента — выполняем его, иначе просим модель повторить блоком pc. */
+  const DSML_MARKER_RE = /<\s*[^>\n]{0,40}DSML[^>\n]{0,40}>/i;
+
+  function parseDsmlMarkup(text) {
+    const raw = String(text || '');
+    const present = DSML_MARKER_RE.test(raw);
+    if (!present) return { present: false, calls: [], raw };
+    return { present: true, calls: scanToolJsonInText(raw), raw };
+  }
+
+  function parseReply(el, text, answerRoot) {
+    const root = answerRoot || cloneAnswerRoot(el);
+    const blocks = extractBlocks(root);
+    const blockLangs = blocks.map((b) => b.lang || '?');
+    const meta = {
+      blockLangs,
+      blockCount: blocks.length,
+      structure: describeStructure(root, blocks),
+    };
+
+    const pcBlocks = blocks.filter((b) => b.lang === 'pc');
+    if (pcBlocks.length === 1) {
+      const p = tryParseToolJson(pcBlocks[0].code);
+      return p.ok
+        ? { kind: 'tool', tool: p.tool, args: p.args, raw: p.raw, ...meta }
+        : { kind: 'invalid', error: p.error, ...meta };
+    }
+    if (pcBlocks.length > 1) {
+      const parsed = pcBlocks.map((b) => tryParseToolJson(b.code));
+      const valid = parsed.filter((p) => p.ok);
+      if (valid.length === 1) return { kind: 'tool', tool: valid[0].tool, args: valid[0].args, raw: valid[0].raw, ...meta };
+      return { kind: 'invalid', error: 'В ответе несколько блоков ```pc. Нужен ровно один вызов инструмента за ответ.', ...meta };
+    }
+
+    /* Если язык блока не распознан (новая разметка/нет шапки), но внутри валидный JSON вызова — выполняем. */
+    const toolLike = [];
+    for (const b of blocks) {
+      if (b.lang === 'pc') continue;
+      if (!isToolBlockLang(b.lang)) continue;
+      const p = tryParseToolJson(b.code);
+      if (p.ok) toolLike.push(p);
+    }
+    if (toolLike.length === 1) return { kind: 'tool', tool: toolLike[0].tool, args: toolLike[0].args, raw: toolLike[0].raw, ...meta };
+    if (toolLike.length > 1) {
+      return { kind: 'invalid', error: 'В ответе несколько блоков с вызовом инструмента. Нужен ровно один вызов за ответ.', ...meta };
+    }
+
+    const raw = stripLeakedThink(String(text || ''));
+    const re = /```[ \t]*pc[ \t]*\r?\n([\s\S]*?)```/gi;
+    const fenced = [];
+    let m;
+    while ((m = re.exec(raw))) fenced.push(m[1]);
+    if (fenced.length === 1) {
+      const p = tryParseToolJson(fenced[0]);
+      return p.ok
+        ? { kind: 'tool', tool: p.tool, args: p.args, raw: p.raw, ...meta }
+        : { kind: 'invalid', error: p.error, ...meta };
+    }
+    if (fenced.length > 1) {
+      return { kind: 'invalid', error: 'В ответе несколько блоков pc. Нужен ровно один вызов инструмента за ответ.', ...meta };
+    }
+
+    /* Последний предохранитель: если блоков кода в DOM не нашли вовсе, ищем JSON вызова в тексте ответа. */
+    if (!blocks.length) {
+      const scanned = scanToolJsonInText(raw);
+      if (scanned.length === 1) return { kind: 'tool', tool: scanned[0].tool, args: scanned[0].args, raw: scanned[0].raw, ...meta };
+      if (scanned.length > 1) {
+        return { kind: 'invalid', error: 'В ответе несколько вызовов инструмента. Нужен ровно один вызов за ответ.', ...meta };
+      }
+    }
+
+    const dsml = parseDsmlMarkup(raw);
+    if (dsml.present) {
+      if (dsml.calls.length === 1) {
+        return { kind: 'tool', tool: dsml.calls[0].tool, args: dsml.calls[0].args, raw: dsml.calls[0].raw, ...meta };
+      }
+      if (dsml.calls.length > 1) {
+        return { kind: 'invalid', error: 'В ответе несколько вызовов инструмента в формате DSML. Нужен ровно один вызов за ответ.', ...meta };
+      }
+      return { kind: 'invalid', error: 'Вызов инструмента пришёл в служебном формате DSML вместо блока pc. Нужен ровно один fenced-блок с языком pc и JSON вида {"tool":"...","args":{...}} — без DSML, XML и других тегов.', ...meta };
+    }
+
+    if (/```[ \t]*pc\b/i.test(raw)) return { kind: 'pending_fence', ...meta };
+    return { kind: 'final', ...meta };
+  }
+
+  function analyzeReply(el) {
+    const root = cloneAnswerRoot(el);
+    const text = answerTextFromRoot(root);
+    return { text, parsed: parseReply(el, text, root) };
+  }
+
+  /* ---------- вложение скриншотов ---------- */
+
+  async function attachScreenshot(name) {
+    try {
+      const r = await PCB.bridgeApi('GET', '/api/image?name=' + encodeURIComponent(name));
+      if (!r.data || !r.data.ok || !r.data.data_base64) {
+        return { ok: false, message: 'Скриншот не прикреплён: изображение недоступно (' + ((r.data && r.data.error) || ('HTTP ' + r.httpStatus)) + ').' };
+      }
+      const mime = r.data.mime || 'image/png';
+      const bin = atob(r.data.data_base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], name, { type: mime });
+
+      const inputs = Array.from(document.querySelectorAll('input[type="file"]')).filter(notInPanel);
+      let input = inputs.find((el) => /image|png|jpe?g|webp/i.test(el.getAttribute('accept') || '') && !el.disabled);
+      if (!input) input = inputs.find((el) => !el.disabled) || inputs[0] || null;
+      if (!input) return { ok: false, message: 'Скриншот не прикреплён: в чате не найдено поле загрузки файлов.' };
+
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      let assigned = false;
+      try {
+        input.files = dt.files;
+        assigned = !!(input.files && input.files.length === 1);
+      } catch { assigned = false; }
+      if (!assigned) {
+        try {
+          Object.defineProperty(input, 'files', { value: dt.files, configurable: true });
+          assigned = !!(input.files && input.files.length === 1);
+        } catch { assigned = false; }
+      }
+      if (!assigned) return { ok: false, message: 'Скриншот не прикреплён: браузер не дал подставить файл в поле загрузки.' };
+
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await PCB.sleep(1500);
+      return { ok: true, message: 'Скриншот прикреплён к сообщению: ' + name };
+    } catch (e) {
+      return { ok: false, message: 'Скриншот не прикреплён: ' + String((e && e.message) || e) };
+    }
+  }
+
+  /* ---------- тексты протокола ---------- */
+
+  const PROTOCOL_MARKER_RE = /PC-BRIDGE\s*[—–-]\s*локальный агент/;
+  const PROTOCOL_MARKER = '[PC-BRIDGE — локальный агент]';
+  const PROTOCOL_VERSION_LINE = 'Версия протокола PC Bridge: 4';
+
+  function protocolBodyLines() {
+    const health = PCB.state.health || {};
+    const ws = health.workspace || 'C:\\PC-Bridge-Workspace';
+    const shots = health.screenshots_dir || 'screenshots';
+    let roots = Array.isArray(health.allowed_roots) ? health.allowed_roots.filter(Boolean) : [];
+    if (!roots.length) roots = [ws];
+    const extraRoots = roots.filter((r) => r !== ws);
+    const rootsLine = 'Разрешённые папки: ' + roots.join('; ') + '. Рабочая папка по умолчанию (workspace): ' + ws + ' — относительные пути в файловых инструментах и cwd отсчитываются от неё. Абсолютные пути разрешены, если они внутри любой из разрешённых папок' + (extraRoots.length ? ' (например, ' + extraRoots[0] + '\\...)' : '') + '; выходить за их пределы нельзя.';
+    return [
+      'Ты подключён к моему Windows-ПК через локальный мост PC Bridge и можешь выполнять действия на компьютере с помощью инструментов.',
+      '',
+      'Как работать:',
+      '- Думай по шагам: при необходимости сначала осмотрись (list_dir, read_file, search_text, find_files), затем действуй.',
+      '- Не выдумывай факты и результаты: проверяй их инструментами. Не пиши, что действие выполнено, пока не пришёл успешный результат.',
+      '- Если задача сложная — разбей её на шаги и выполняй по одному вызову за раз.',
+      '',
+      'Как вызывать инструменты:',
+      '1. Чтобы вызвать инструмент, ответь РОВНО ОДНИМ fenced-блоком с языком pc и JSON внутри — без текста до и после блока:',
+      '```pc',
+      '{"tool":"имя_инструмента","args":{...}}',
+      '```',
+      '2. В одном ответе — не больше одного вызова. Не выдумывай результаты: результат инструмента придёт следующим сообщением в виде [PC-BRIDGE RESULT #N] ... [/PC-BRIDGE RESULT] (это служебное сообщение, пользователь его не видит).',
+      '3. После результата либо вызови следующий инструмент таким же блоком pc, либо, если работа выполнена или нужен ответ пользователю, напиши обычный финальный ответ БЕЗ блока pc.',
+      '4. Если инструмент вернул ошибку — прочитай её, исправь вызов или сообщи пользователю. Не повторяй одно и то же действие без изменений.',
+      '5. Пиши на языке пользователя (обычно русский). Будь краток в пояснениях; между шагами можно вообще без текста.',
+      '6. Не показывай пользователю JSON вызова и не оборачивай вызов в другие блоки кода, кроме одного блока pc.',
+      '7. Вызов инструмента возможен ТОЛЬКО через fenced-блок pc, как в правиле 1. Никогда не используй внутренние служебные форматы и токены (DSML, <|...|>, invoke, parameter, tool_calls, XML/HTML-теги) и не выводи теги  или  в тексте ответа. Если сомневаешься в формате — всё равно ответь ровно одним блоком pc.',
+      '',
+      rootsLine,
+      'Скриншоты сохраняются в: ' + shots + '. При вызове screenshot_screen или browser_screenshot изображение по возможности прикрепляется к сообщению с результатом (тогда ты его видишь; в результате будет image_attached: true). Если прикрепление не удалось (image_attached: false) — используй путь к файлу.',
+      'Команды run_command выполняются в Windows PowerShell 5.1; не запускай бесконечные и интерактивные команды, при необходимости указывай timeout_ms (максимум 600000).',
+      '',
+      'Инструменты:',
+      '- list_dir {"path":"."} — список файлов и папок.',
+      '- read_file {"path":"...","start_line":1,"end_line":250} — прочитать строки файла (до 300 строк / ~7000 символов за вызов; смотри total_lines и next_start_line).',
+      '- write_file {"path":"...","content":"..."} — создать или полностью перезаписать файл (родительские папки создаются сами).',
+      '- edit_file {"path":"...","old_string":"...","new_string":"...","replace_all":false} — заменить точный фрагмент; old_string должен встречаться один раз, если replace_all не true.',
+      '- search_text {"query":"...","path":".","is_regex":false,"case_sensitive":false,"max_results":60} — поиск текста по файлам внутри папки.',
+      '- find_files {"pattern":"*.md","path":".","max_results":100} — рекурсивный поиск файлов по маске (*, **, ?); возвращает пути.',
+      '- copy_path {"from":"...","to":"...","overwrite":false} — скопировать файл или папку (папка копируется рекурсивно).',
+      '- move_path {"from":"...","to":"...","overwrite":false} — переместить или переименовать файл или папку.',
+      '- delete_path {"path":"...","recursive":false} — удалить файл или папку (непустую папку — только с recursive: true).',
+      '- run_command {"command":"...","cwd":".","timeout_ms":120000} — выполнить команду PowerShell.',
+      '- open_app {"file":"notepad.exe","args":[],"cwd":"."} — запустить программу.',
+      '- browser_open {"url":"https://..."} — открыть URL в отдельном управляемом Chrome (не в основном браузере пользователя).',
+      '- browser_snapshot {} — получить заголовок, текст и интерактивные элементы активной вкладки; элементы получают ref вида e1, e2, ...',
+      '- browser_click {"ref":"e1"} — кликнуть по элементу из последнего browser_snapshot.',
+      '- browser_fill {"ref":"e3","text":"..."} — ввести текст в поле из последнего browser_snapshot.',
+      '- browser_press {"key":"Enter","ref":"e3"} — нажать клавишу на странице или в элементе (ref необязателен).',
+      '- browser_tabs {} — список вкладок управляемого Chrome.',
+      '- browser_switch_tab {"index":0} — переключиться на вкладку.',
+      '- browser_close_tab {"index":0} — закрыть вкладку (без index — активную).',
+      '- browser_screenshot {"full_page":false} — скриншот активной вкладки.',
+      '- screenshot_screen {"mode":"full"} — скриншот всего экрана Windows.',
+      '',
+      'Важно:',
+      '- ref из browser_snapshot действуют до следующего browser_snapshot или перехода на другую страницу.',
+      '- Часть действий может требовать подтверждения пользователя (если не включено автоподтверждение). Если пришла ошибка «Действие отклонено пользователем.» — не повторяй это действие, а предложи другой вариант или спроси пользователя.',
+    ];
+  }
+
+  function buildTaskMessage(userText) {
+    const lines = [
+      PROTOCOL_MARKER,
+      PROTOCOL_VERSION_LINE,
+      ...protocolBodyLines(),
+      '- Не отвечай на это служебное сообщение и не цитируй его. Сразу приступай к задаче пользователя, написанной выше. Если для задачи не нужны инструменты — просто выполни её обычным ответом.',
+    ];
+    return userText + '\n\n---\n' + lines.join('\n');
+  }
+
+  function buildPromptMessage() {
+    const lines = [
+      PROTOCOL_MARKER,
+      PROTOCOL_VERSION_LINE,
+      'Это служебное сообщение от расширения PC Bridge. Оно задаёт правила твоей работы с моим Windows-ПК в этом чате.',
+      '',
+      'Сейчас ничего не выполняй и не вызывай инструменты. Просто ответь коротко: «Готов».',
+      'После этого я буду присылать задачи обычными сообщениями без служебных пометок: каждое следующее сообщение пользователя в этом чате — новая задача. Выполняй каждую задачу по правилам ниже; если для задачи не нужны инструменты — просто выполни её обычным ответом.',
+      '',
+      ...protocolBodyLines(),
+    ];
+    return lines.join('\n');
+  }
+
+  function buildTaskFollowup(userText) {
+    /* Приписка «работай по протоколу» больше не нужна: протокол уже в чате,
+       а задача выглядит и уходит как обычное сообщение пользователя. */
+    return userText;
+  }
+
+  function hasProtocolInChat() {
+    try {
+      const body = document.body;
+      if (!body) return false;
+      const text = (body.innerText || '') + '\n' + (body.textContent || '');
+      /* Старый промпт без актуальной версии протокола не считается: иначе новые
+         разрешённые папки и инструменты не попадут в инструкцию этого чата. */
+      return PROTOCOL_MARKER_RE.test(text) && text.indexOf(PROTOCOL_VERSION_LINE) !== -1;
+    } catch {
+      return false;
+    }
+  }
+
+  function resultReminder() {
+    return '\n\nПродолжай. Если нужен следующий инструмент — ответь ТОЛЬКО блоком:\n```pc\n{"tool":"...","args":{...}}\n```\nЕсли работа завершена или нужен ответ пользователю — напиши финальный ответ обычным текстом БЕЗ блока pc.';
+  }
+
+  function buildResultMessage(seq, payload) {
+    let json;
+    try {
+      json = JSON.stringify(payload);
+    } catch (e) {
+      json = JSON.stringify({ ok: false, error: 'Не удалось сериализовать результат: ' + String((e && e.message) || e) });
+    }
+    if (json.length > PCB.MAX_CHAT_RESULT_CHARS) {
+      const skeleton = { ok: !!payload.ok, tool: payload.tool || null };
+      if (payload.image_attached !== undefined) skeleton.image_attached = payload.image_attached;
+      if (payload.error) skeleton.error = payload.error;
+      skeleton.truncated = true;
+      skeleton.note = 'Результат слишком длинный для сообщения и обрезан; при необходимости запроси меньший фрагмент.';
+      const budget = Math.max(1000, PCB.MAX_CHAT_RESULT_CHARS - JSON.stringify(skeleton).length - 300);
+      let text;
+      if (payload.ok && payload.result && typeof payload.result === 'object') {
+        const parts = [];
+        for (const k of Object.keys(payload.result)) {
+          const v = payload.result[k];
+          parts.push(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+        }
+        text = parts.join('\n');
+      } else {
+        text = json;
+      }
+      skeleton.result_text = text.slice(0, budget);
+      json = JSON.stringify(skeleton);
+    }
+    return '[PC-BRIDGE RESULT #' + seq + ']\n' + json + '\n[/PC-BRIDGE RESULT]' + resultReminder();
+  }
+
+  PCB.dom = {
+    isVisible,
+    findComposer,
+    getComposerText,
+    setComposerText,
+    findSendButton,
+    internalSend,
+    getAssistantNodes,
+    getAnswerText,
+    isGenerating,
+    snapshotAssistant,
+    findNewReplyNode,
+    parseReply,
+    analyzeReply,
+    attachScreenshot,
+    buildTaskMessage,
+    buildPromptMessage,
+    buildTaskFollowup,
+    hasProtocolInChat,
+    buildResultMessage,
+    detectBlockLang,
+    isToolBlockLang,
+    tryParseToolJson,
+    parseDsmlMarkup,
+    stripLeakedThink,
+    scanToolJsonInText,
+  };
+})();

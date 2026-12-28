@@ -1,0 +1,13 @@
+{
+  "port": 17321,
+  "token": "<генерируется автоматически>",
+  "workspace": "C:\\Users\\YourName\\PC-Bridge-Workspace",
+  "extraRoots": [],
+  "screenshotsDir": "C:\\PC-Bridge\\screenshots",
+  "browserProfileDir": "C:\\PC-Bridge\\browser-profile",
+  "openBrowserOnStart": true,
+  "createDesktopShortcut": true,
+  "maxResultChars": 10000,
+  "defaultCommandTimeoutMs": 120000,
+  "maxCommandTimeoutMs": 600000
+}
