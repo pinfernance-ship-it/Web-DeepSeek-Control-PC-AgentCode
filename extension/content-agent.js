@@ -11,6 +11,10 @@
   const dom = PCB.dom;
   const sleep = PCB.sleep;
 
+  function chatName() {
+    return typeof PCB.chatName === 'function' ? PCB.chatName() : 'DeepSeek';
+  }
+
   /* ---------- ожидание ответа DeepSeek ---------- */
 
   async function waitForReplyNode(before, runId) {
@@ -232,8 +236,8 @@
       st.phase = 'Выполняю: ' + cur.tool + '…';
       PCB.setModalBusy('Разрешено. Действие выполняется…');
     } else {
-      st.phase = 'Жду ответа DeepSeek…';
-      PCB.setModalBusy('Отклонено. Передаю результат DeepSeek…');
+      st.phase = 'Жду ответа ' + chatName() + '…';
+      PCB.setModalBusy('Отклонено. Передаю результат ' + chatName() + '…');
     }
     PCB.updateUI();
   }
@@ -296,14 +300,14 @@
       const replyEl = await waitForReplyNode(before, runId);
       if (st.runId !== runId) return;
       if (!replyEl) {
-        abortLocal('DeepSeek не ответил за ' + Math.round(PCB.REPLY_TIMEOUT_MS / 1000) + ' с — агент остановлен.', 'err');
+        abortLocal(chatName() + ' не ответил за ' + Math.round(PCB.REPLY_TIMEOUT_MS / 1000) + ' с — агент остановлен.', 'err');
         return;
       }
 
       const stable = await waitForStableReply(replyEl, runId);
       if (st.runId !== runId) return;
       if (!stable) {
-        abortLocal('DeepSeek не закончил ответ за ' + Math.round(PCB.REPLY_TIMEOUT_MS / 1000) + ' с — агент остановлен.', 'err');
+        abortLocal(chatName() + ' не закончил ответ за ' + Math.round(PCB.REPLY_TIMEOUT_MS / 1000) + ' с — агент остановлен.', 'err');
         return;
       }
 
@@ -317,7 +321,7 @@
         }
         const preview = PCB.shorten(stable.text, 180);
         if (preview) PCB.log('Финальный ответ: «' + preview + '»', 'info');
-        PCB.log('DeepSeek дал финальный ответ — агент снова ждёт задачу.', 'ok');
+        PCB.log(chatName() + ' дал финальный ответ — агент снова ждёт задачу.', 'ok');
         PCB.updatePromptState();
         PCB.updateUI();
         return;
@@ -363,7 +367,7 @@
       const paused = await pauseBeforeResult(resultMsg, runId);
       if (!paused || st.runId !== runId) return;
       before = dom.snapshotAssistant();
-      st.phase = payload.ok ? 'Отправка результата в DeepSeek…' : 'Отправка ошибки в DeepSeek…';
+      st.phase = payload.ok ? 'Отправка результата в ' + chatName() + '…' : 'Отправка ошибки в ' + chatName() + '…';
       PCB.updateUI();
 
       const sent = await dom.internalSend(resultMsg);
@@ -376,7 +380,7 @@
         return;
       }
 
-      st.phase = 'Жду ответа DeepSeek…';
+      st.phase = 'Жду ответа ' + chatName() + '…';
       PCB.updateUI();
     }
   }
@@ -415,7 +419,7 @@
 
     const idle = await waitForAssistantIdle(runId, 25000, 500);
     if (st.runId !== runId) return;
-    if (!idle) PCB.log('DeepSeek долго не завершает прошлый ответ — всё равно отправляю системный промпт.', 'warn');
+    if (!idle) PCB.log(chatName() + ' долго не завершает прошлый ответ — всё равно отправляю системный промпт.', 'warn');
 
     const sent = await dom.internalSend(msg);
     if (st.runId !== runId) {
@@ -435,7 +439,7 @@
       }
       st.promptSending = false;
       st.phase = 'Ожидание задачи';
-      PCB.log((sent.error || 'Не удалось отправить системный промпт.') + ' Проверь поле ввода DeepSeek и попробуй ещё раз.', 'err');
+      PCB.log((sent.error || 'Не удалось отправить системный промпт.') + ' Проверь поле ввода ' + chatName() + ' и попробуй ещё раз.', 'err');
       PCB.updatePromptState();
       PCB.updateUI();
       return;
@@ -451,7 +455,7 @@
     st.promptSending = false;
     st.promptOverrideUntil = Date.now() + 8000;
     st.phase = 'Ожидание задачи';
-    PCB.log('Системный промпт отправлен. Дождись короткого ответа DeepSeek «Готов» — дальше пиши задачи без длинной инструкции.', 'ok');
+    PCB.log('Системный промпт отправлен. Дождись короткого ответа ' + chatName() + ' «Готов» — дальше пиши задачи без длинной инструкции.', 'ok');
     PCB.updatePromptState();
     PCB.updateUI();
   }
@@ -471,7 +475,7 @@
     }
     const userText = dom.getComposerText(composer).trim();
     if (!userText) {
-      PCB.log('Поле ввода пустое — напиши задачу для DeepSeek.', 'warn');
+      PCB.log('Поле ввода пустое — напиши задачу для ' + chatName() + '.', 'warn');
       return;
     }
 
@@ -485,7 +489,7 @@
 
     const idle = await waitForAssistantIdle(runId, 25000, 500);
     if (st.runId !== runId) return;
-    if (!idle) PCB.log('DeepSeek долго не завершает прошлый ответ — пробую отправить задачу.', 'warn');
+    if (!idle) PCB.log(chatName() + ' долго не завершает прошлый ответ — пробую отправить задачу.', 'warn');
 
     const protocolFromChat = hasPromptNow();
     const before = dom.snapshotAssistant();
@@ -500,19 +504,19 @@
       }
       st.busy = false;
       st.phase = 'Ожидание задачи';
-      PCB.log((sent.error || 'Не удалось отправить сообщение.') + ' Проверь поле ввода DeepSeek и попробуй ещё раз.', 'err');
+      PCB.log((sent.error || 'Не удалось отправить сообщение.') + ' Проверь поле ввода ' + chatName() + ' и попробуй ещё раз.', 'err');
       PCB.updatePromptState();
       PCB.updateUI();
       return;
     }
 
     if (protocolFromChat) {
-      PCB.log('Сообщение отправлено в DeepSeek (протокол уже есть в чате).', 'info');
+      PCB.log('Сообщение отправлено в ' + chatName() + ' (протокол уже есть в чате).', 'info');
     } else {
-      PCB.log('Сообщение отправлено в DeepSeek (с инструкцией агента).', 'info');
+      PCB.log('Сообщение отправлено в ' + chatName() + ' (с инструкцией агента).', 'info');
       PCB.log('Системного промпта в чате нет — инструкция добавлена к задаче. Нажми «Отправить системный промпт», чтобы дальше не повторять её.', 'warn');
     }
-    st.phase = 'Жду ответа DeepSeek…';
+    st.phase = 'Жду ответа ' + chatName() + '…';
     PCB.updateUI();
     await agentLoop(before, runId);
     if (st.runId === runId) PCB.updatePromptState();
@@ -666,7 +670,14 @@
 
   /* ---------- запуск ---------- */
 
+  let uiStarted = false;
+
   function init() {
+    if (uiStarted) return true;
+    /* На обычном поиске Google панель не нужна: ждём, пока откроется AI Mode
+       (он может открыться и без перезагрузки страницы). */
+    if (PCB.site && PCB.site.isGoogle && PCB.site.isGoogle() && !PCB.site.isAiMode()) return false;
+    uiStarted = true;
     try {
       PCB.buildUi();
       PCB.updatePromptState();
@@ -674,7 +685,7 @@
       PCB.loadStored().then(() => {
         PCB.updatePromptState();
         PCB.updateUI();
-        PCB.log('PC Bridge загружен. Панель — справа вверху.', 'info');
+        PCB.log('PC Bridge загружен (' + chatName() + '). Панель — справа вверху.', 'info');
       });
       window.addEventListener('keydown', onKeyDownCapture, true);
       window.addEventListener('click', onClickCapture, true);
@@ -683,6 +694,14 @@
     } catch (e) {
       try { console.error('[PC Bridge] init error', e); } catch { /* ignore */ }
     }
+    return true;
+  }
+
+  function boot() {
+    if (init()) return;
+    const timer = setInterval(() => {
+      if (init()) clearInterval(timer);
+    }, 1200);
   }
 
   PCB.agent = {
@@ -694,5 +713,5 @@
     healthTick,
   };
 
-  init();
+  boot();
 })();

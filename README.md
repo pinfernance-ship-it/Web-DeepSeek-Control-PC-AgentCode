@@ -1,8 +1,8 @@
 # PC Bridge for DeepSeek
 
-This is a local server plus a Chrome extension that let DeepSeek touch your computer straight from the regular chat at chat.deepseek.com. No API keys and no paid API: DeepSeek writes a tool call in its reply, the extension runs it through the bridge, and sends the result back to the chat.
+This is a local server plus a Chrome extension that let DeepSeek touch your computer straight from the regular chat at chat.deepseek.com, or from Google AI Mode on google.com (`/search?udm=50...` and `/aimode`). No API keys and no paid API: the model writes a tool call in its reply, the extension runs it through the bridge, and sends the result back to the chat.
 
-Built and tested on Windows 10/11 x64 with Google Chrome. It leans on DeepSeek's current page markup, so if the site changes something someday, the selectors will need a tweak (they live in `extension\content-dom.js` and `extension\content-mask.js`).
+Built and tested on Windows 10/11 x64 with Google Chrome. It leans on the current page markup of both chats, so if either site changes something someday, the selectors will need a tweak (they live in `extension\content-dom.js` and `extension\content-mask.js`).
 
 Out of the box the agent can list files, read them, search by name mask and by contents, create, edit, copy, move and delete files (the last three need confirmation). It also runs PowerShell commands and programs, opens sites in a separate Chrome (via playwright-core), and takes screenshots of the screen and tabs. All of it is limited to the folders you've allowed.
 
@@ -27,7 +27,7 @@ One thing about the extension. Chrome doesn't let scripts install unpacked exten
 1. Open `chrome://extensions` and flip on Developer mode (the toggle in the top right).
 2. Click “Load unpacked” and pick the `extension` folder.
    If you installed via the EXE, it's at `%LOCALAPPDATA%\Programs\PC Bridge for DeepSeek\extension`; there's a shortcut for it in the Start menu.
-3. Go back to the `https://chat.deepseek.com` tab and press F5.
+3. Go back to the `https://chat.deepseek.com` tab and press F5. For Google AI Mode, press F5 on its tab too — the panel appears on `https://www.google.com/search?udm=50...` and `https://www.google.com/aimode...` pages, and regular Google search pages are left untouched.
 
 From then on, launching looks like this: click the shortcut (or run `start-bridge.cmd`), the bridge comes up, and the chat opens on its own. If the bridge is already running, a second copy won't start, it just opens a tab. Don't close the bridge window while you're using the agent. If you've updated the extension files, click “Reload” on its card in `chrome://extensions` and F5 the chat. Same goes for installing a new version over an old one — reloading the extension is a good idea.
 
@@ -35,7 +35,7 @@ From then on, launching looks like this: click the shortcut (or run `start-bridg
 
 The extension panel itself is in Russian, so for the button names I'll give the English meaning with the Russian label in parentheses where it matters.
 
-1. A PC Bridge panel shows up in the top-right corner of the DeepSeek page. Normal state is a green dot and “Bridge connected · <workspace>” («Мост на связи · <рабочая папка>»).
+1. A PC Bridge panel shows up in the top-right corner of the DeepSeek page or of Google AI Mode (regular Google search pages are left alone; the panel appears as soon as AI Mode is open in the tab). Normal state is a green dot and “Bridge connected · <workspace>” («Мост на связи · <рабочая папка>»).
 2. Optionally click “Send system prompt” («Отправить системный промпт»). The extension sends a single service message to the chat, DeepSeek replies with a short “Готов” (“Ready”), and the button will show that the prompt is already in this chat. The agent doesn't start from this, and whatever you had in the input box stays put. You can skip it too: in that case the extension adds the instruction to your task on its own and just hides it visually.
 3. Turn on “Agent enabled” («Агент включён»).
 4. Type your task in the regular input box and hit Enter. The extension intercepts the send and posts it as a normal message, with no service add-ons.
@@ -44,7 +44,7 @@ The extension panel itself is in Russian, so for the button names I'll give the 
 
 ## What you see in the chat
 
-Service messages and tool calls never leave the DOM — DeepSeek and the extension's parser still see them. You just don't see them on screen. The system prompt and tool results are hidden, and a tool call turns into a small chip like `list_dir · .`, `read_file · src\server.js · lines 1–10` or `github_read_file · README.md`. Click the chip (or press Enter/Space) to reveal the raw JSON, click again to hide it.
+Service messages and tool calls never leave the DOM — the model and the extension's parser still see them. You just don't see them on screen. The system prompt and tool results are hidden, and a tool call turns into a small chip like `list_dir · .`, `read_file · src\server.js · lines 1–10` or `github_read_file · README.md`. Click the chip (or press Enter/Space) to reveal the raw JSON, click again to hide it. This works the same in DeepSeek and in Google AI Mode; there, the extension hides the whole user turn bubble just for service text and leaves a clean copy with only your own words, and the answer is read from the AI Mode answer block without its service buttons and labels.
 
 If DeepSeek sends a call as DSML service tokens instead of a `pc` block, the parser still digs out the valid JSON and runs it, and swaps the raw text for a chip. Broken DSML counts as a format error. Reasoning tags that leak into the text get hidden too and never make it into reply parsing. Regular code blocks (say, `js`) and malformed `pc` blocks stay on screen as they are.
 
@@ -118,7 +118,7 @@ PNGs go into the `screenshots` folder (or whatever `screenshotsDir` says). After
 
 ## Security
 
-The bridge listens only on `127.0.0.1:17321` and checks the `X-Bridge-Token` header. The token lives locally in `config.json` and `extension\config.js`, both files are in `.gitignore`, so don't publish them. File operations and working folders for commands and `open_app` are confined to `workspace` and `extraRoots`: no getting out via `..` or symlinks, and the allowed root folders themselves can't be deleted or overwritten. The controlled Chrome is separate, with its own `browser-profile`, so your main browser and passwords stay untouched. The extension is injected only on `chat.deepseek.com` and only talks to `http://127.0.0.1`.
+The bridge listens only on `127.0.0.1:17321` and checks the `X-Bridge-Token` header. The token lives locally in `config.json` and `extension\config.js`, both files are in `.gitignore`, so don't publish them. File operations and working folders for commands and `open_app` are confined to `workspace` and `extraRoots`: no getting out via `..` or symlinks, and the allowed root folders themselves can't be deleted or overwritten. The controlled Chrome is separate, with its own `browser-profile`, so your main browser and passwords stay untouched. The extension is injected only on `chat.deepseek.com` and Google AI Mode pages of `google.com`, and only talks to `http://127.0.0.1`.
 
 `run_command` runs PowerShell 5.1 in the working folder; commands have a timeout and an output size limit. Deleting a non-empty folder needs `recursive: true` and confirmation. Attaching screenshots to the chat is best-effort: if DeepSeek changes its file upload, the images are still on disk.
 
@@ -126,7 +126,7 @@ The GitHub token (from `config.json` or `PC_BRIDGE_GITHUB_TOKEN`) stays on your 
 
 ## Troubleshooting
 
-- No panel on the page. Check `chrome://extensions`: the extension is loaded from the `extension` folder and enabled. Then F5. If you edited extension files, click “Reload” on its card first.
+- No panel on the page. Check `chrome://extensions`: the extension is loaded from the `extension` folder and enabled. Then F5. If you edited extension files, click “Reload” on its card first. On Google, the panel only appears in AI Mode (or when a Google AI Mode page is opened); plain search results stay untouched.
 - “Bridge unavailable”. Is `start-bridge.cmd` running, is its window still open, is port 17321 free? If you just cloned the project and never ran the script, `config.json` and `extension\config.js` don't exist yet — that's normal.
 - Port 17321 is taken by another PC Bridge instance. That means another window already has a bridge running with an old token. Close that window and start again.
 - SmartScreen complains about the installer. That's expected, it's unsigned. “More info” → “Run anyway”.
@@ -162,7 +162,7 @@ src/
   config.js               loads config.json, writes settings and the GitHub token
   state.js                state file (whether the extension has connected, selected repository)
 extension/
-  manifest.json           MV3, version 1.4.2
+  manifest.json           MV3, version 1.5.0
   background.js           bridge requests from the background
   content-core.js         state, tool list and background messaging
   content-dom.js          composer, reply parsing, protocol, system prompt

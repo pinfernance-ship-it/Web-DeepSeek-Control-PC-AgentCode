@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PC Bridge for DeepSeek",
-  "version": "1.4.2",
-  "description": "Локальный мост: позволяет DeepSeek в chat.deepseek.com работать с файлами, терминалом, программами, браузером и скриншотами на этом ПК.",
+  "version": "1.5.0",
+  "description": "Локальный мост: позволяет DeepSeek в chat.deepseek.com и Google AI Mode работать с файлами, терминалом, программами, браузером и скриншотами на этом ПК.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -15,7 +15,11 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://chat.deepseek.com/*"],
+      "matches": [
+        "https://chat.deepseek.com/*",
+        "https://www.google.com/search*",
+        "https://www.google.com/aimode*"
+      ],
       "js": ["content-core.js", "content-dom.js", "content-mask.js", "content-ui.js", "content-agent.js"],
       "run_at": "document_idle",
       "all_frames": false

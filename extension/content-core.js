@@ -87,6 +87,37 @@
     resultPauseCharsPerSec: 300,
   };
 
+  /* ---------- сайт и режим чата ---------- */
+
+  /* Расширение работает в двух веб-чатах: DeepSeek (chat.deepseek.com) и
+     Google AI Mode (google.com/search?udm=50... или google.com/aimode).
+     На обычном поиске Google панель не запускается, пока не откроется AI Mode. */
+  const SITE_HOST = String((location && location.hostname) || '').toLowerCase();
+
+  PCB.site = {
+    isGoogle() {
+      return /(^|\.)google\./.test(SITE_HOST);
+    },
+    isDeepSeek() {
+      return /(^|\.)deepseek\.com$/.test(SITE_HOST);
+    },
+    isAiMode() {
+      if (!PCB.site.isGoogle()) return false;
+      try {
+        const p = location.pathname || '';
+        if (/^\/aimode(?:\/|$)/.test(p)) return true;
+        if (/^\/search(?:\/|$)/.test(p) && /[?&]udm=50(?:&|#|$)/.test(location.search || '')) return true;
+        if (document.querySelector('#aim-chrome-initial-inline-async-container, div.CKgc1d[jsname="CS7uPe"], div.mZJni[jsname="KFl8ub"], textarea.ITIRGe')) return true;
+      } catch { /* ignore */ }
+      return false;
+    },
+    isGoogleAi() {
+      return PCB.site.isGoogle() && PCB.site.isAiMode();
+    },
+  };
+
+  PCB.chatName = () => (PCB.site.isGoogle() ? 'Google AI Mode' : 'DeepSeek');
+
   PCB.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   PCB.shorten = (s, n) => {

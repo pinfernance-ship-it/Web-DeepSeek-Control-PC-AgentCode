@@ -8,7 +8,20 @@
   PCB.domLoaded = true;
 
   const ASSISTANT_SEL = '.ds-assistant-message-main-content';
+  /* Google AI Mode: ответ — div.Zkbeff, его видимое содержимое — .mZJni[jsname="KFl8ub"] внутри .pWvJNd. */
+  const AI_TURN_SEL = 'div.CKgc1d';
+  const AI_ANSWER_SEL = 'div.Zkbeff';
+  const AI_ANSWER_CONTENT_SEL = 'div.mZJni[jsname="KFl8ub"]';
+  const AI_ANSWER_WRAP_SEL = 'div.pWvJNd';
   const NON_SEND_RE = /(attach|upload|file|paperclip|прикреп|файл|скрепк|voice|mic|микрофон|audio|голос|search|поиск|deep\s*think|reason|think|research|инструмент|tools?|web)/i;
+
+  function isAiSite() {
+    return !!(PCB.site && PCB.site.isGoogleAi && PCB.site.isGoogleAi());
+  }
+
+  function chatName() {
+    return typeof PCB.chatName === 'function' ? PCB.chatName() : 'DeepSeek';
+  }
 
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
@@ -26,6 +39,26 @@
 
   function findComposer() {
     if (!document.documentElement) return null;
+
+    if (isAiSite()) {
+      const candidates = Array.from(document.querySelectorAll('textarea'))
+        .filter((el) => notInPanel(el) && isVisible(el) && !el.disabled && !el.readOnly);
+      const ai = candidates.filter((el) => {
+        const ph = (el.getAttribute('placeholder') || '') + ' ' + (el.getAttribute('aria-label') || '');
+        return el.classList.contains('ITIRGe') || /Задайте вопрос|Ask anything|Ask a question|Ask follow-up/i.test(ph);
+      });
+      if (ai.length) return ai[ai.length - 1];
+      if (candidates.length) {
+        let best = candidates[0];
+        let bestArea = 0;
+        for (const el of candidates) {
+          const r = el.getBoundingClientRect();
+          const area = r.width * r.height;
+          if (area > bestArea) { bestArea = area; best = el; }
+        }
+        return best;
+      }
+    }
 
     const primary = Array.from(document.querySelectorAll('textarea[name="search"]'))
       .filter((el) => notInPanel(el) && isVisible(el));
@@ -66,7 +99,15 @@
       const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, 'value');
       if (desc && desc.set) desc.set.call(el, text); else el.value = text;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (isAiSite() && typeof InputEvent === 'function') {
+        try {
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+        } catch {
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      } else {
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       return;
     }
     el.focus();
@@ -152,31 +193,36 @@
     const st = PCB.state;
     const sleep = PCB.sleep;
     const el = findComposer();
-    if (!el) return { ok: false, error: 'Не найдено поле ввода сообщения DeepSeek.' };
+    const ai = isAiSite();
+    if (!el) return { ok: false, error: 'Не найдено поле ввода сообщения ' + chatName() + '.' };
 
     st.internalSending = true;
     try {
       el.focus();
       setComposerText(el, text);
-      await sleep(90);
+      await sleep(ai ? 140 : 90);
 
       const cur = findComposer() || el;
       cur.focus();
       dispatchEnter(cur);
-      await sleep(380);
+      await sleep(ai ? 650 : 380);
 
       let after = findComposer();
       if (composerStillHas(after, text)) {
         const btn = findSendButton(after || cur);
         if (btn) {
           btn.click();
-          await sleep(520);
+          await sleep(ai ? 900 : 520);
         }
       }
 
       after = findComposer();
+      if (ai && composerStillHas(after, text)) {
+        await sleep(900);
+        after = findComposer();
+      }
       if (composerStillHas(after, text)) {
-        return { ok: false, error: 'Не удалось отправить сообщение в чат DeepSeek (поле ввода не очистилось).' };
+        return { ok: false, error: 'Не удалось отправить сообщение в чат ' + chatName() + ' (поле ввода не очистилось).' };
       }
       return { ok: true };
     } catch (e) {
@@ -207,16 +253,95 @@
   ].join(',');
 
   function getAssistantNodes() {
+    if (isAiSite()) {
+      let nodes = Array.from(document.querySelectorAll(AI_ANSWER_SEL)).filter(notInPanel);
+      if (!nodes.length) nodes = Array.from(document.querySelectorAll(AI_ANSWER_WRAP_SEL)).filter(notInPanel);
+      if (!nodes.length) nodes = Array.from(document.querySelectorAll(AI_ANSWER_CONTENT_SEL)).filter(notInPanel);
+      return nodes;
+    }
     return Array.from(document.querySelectorAll(ASSISTANT_SEL)).filter(notInPanel);
+  }
+
+  /* Внутри div.Zkbeff ответ лежит в .mZJni[jsname="KFl8ub"] (обёртка .pWvJNd). */
+  function findAiAnswerContent(el) {
+    if (!el) return null;
+    try {
+      if (el.matches && el.matches(AI_ANSWER_CONTENT_SEL)) return el;
+      return el.querySelector(AI_ANSWER_CONTENT_SEL) || el.querySelector(AI_ANSWER_WRAP_SEL) || el;
+    } catch {
+      return el;
+    }
   }
 
   function cloneAnswerRoot(el) {
     if (!el) return null;
+    if (isAiSite()) {
+      const content = findAiAnswerContent(el) || el;
+      const clone = content.cloneNode(true);
+      try {
+        Array.from(clone.querySelectorAll([
+          'h2.iMqumd', 'h3.iMqumd', '.iMqumd',
+          'button', '.DBd2Wb', 'script', 'style', 'noscript', 'template',
+          '[data-pcb-ui]', '.pcb-tool-badge',
+        ].join(', '))).forEach((n) => n.remove());
+      } catch { /* ignore */ }
+      return clone;
+    }
     const clone = el.cloneNode(true);
     try {
       Array.from(clone.querySelectorAll(THINK_SEL + ', [data-pcb-ui]')).forEach((n) => n.remove());
     } catch { /* ignore */ }
     return clone;
+  }
+
+  /* Текст из отдельного (не в документе) клона: innerText там не расставляет
+     переносы между блоками, поэтому собираем текст обходом DOM. */
+  const AI_BLOCK_TAGS = new Set([
+    'DIV', 'P', 'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH',
+    'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'BLOCKQUOTE', 'SECTION', 'ARTICLE',
+    'HEADER', 'FOOTER', 'FIGURE', 'FIGCAPTION', 'DL', 'DT', 'DD',
+  ]);
+
+  function aiTextFromDom(root) {
+    let out = '';
+    const newline = () => { if (out && !/\n$/.test(out)) out += '\n'; };
+    const walk = (node, inCell) => {
+      if (!node) return;
+      if (node.nodeType === 3) { out += node.nodeValue || ''; return; }
+      if (node.nodeType !== 1) return;
+      const tag = String(node.tagName || '').toUpperCase();
+      if (tag === 'BR') { out += '\n'; return; }
+      if (tag === 'PRE') {
+        const code = node.querySelector ? (node.querySelector('code') || node) : node;
+        const txt = String(code.textContent || '').replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
+        newline();
+        out += txt;
+        if (txt && !/\n$/.test(txt)) out += '\n';
+        return;
+      }
+      if (tag === 'TD' || tag === 'TH') {
+        for (const ch of Array.from(node.childNodes)) walk(ch, true);
+        out += '\t';
+        return;
+      }
+      if (tag === 'TR') {
+        for (const ch of Array.from(node.childNodes)) walk(ch, false);
+        out += '\n';
+        return;
+      }
+      const block = AI_BLOCK_TAGS.has(tag);
+      if (block) {
+        if (inCell) { if (out && !/[ \t\n]$/.test(out)) out += ' '; } else newline();
+      }
+      for (const ch of Array.from(node.childNodes)) walk(ch, inCell);
+      if (block) {
+        if (inCell) { if (out && !/[ \t\n]$/.test(out)) out += ' '; } else newline();
+      }
+    };
+    walk(root, false);
+    let t = String(out || '').replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
+    t = t.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n');
+    return t.trim();
   }
 
   /* Модель иногда выводит теги размышлений как обычный текст (не в блоке
@@ -230,6 +355,7 @@
 
   function answerTextFromRoot(root) {
     if (!root) return '';
+    if (isAiSite()) return stripLeakedThink(aiTextFromDom(root));
     return stripLeakedThink(String(root.innerText || root.textContent || ''));
   }
 
@@ -515,7 +641,9 @@
     const toolLike = [];
     for (const b of blocks) {
       if (b.lang === 'pc') continue;
-      if (!isToolBlockLang(b.lang)) continue;
+      /* В Google AI Mode подпись языка у блока кода может отличаться от pc
+         (или отсутствовать), поэтому проверяем JSON вызова в любом блоке. */
+      if (!isAiSite() && !isToolBlockLang(b.lang)) continue;
       const p = tryParseToolJson(b.code);
       if (p.ok) toolLike.push(p);
     }
@@ -772,7 +900,16 @@
     try {
       const body = document.body;
       if (!body) return false;
-      const text = (body.innerText || '') + '\n' + (body.textContent || '');
+      let text;
+      if (isAiSite()) {
+        /* В AI Mode служебный текст живёт в пузырях пользователя (div.ilZyRc),
+           а не в ответах; скрытый h2 «Вы сказали: ...» тоже содержит запрос. */
+        const bubbles = Array.from(document.querySelectorAll('div.ilZyRc, div.tbIZh')).filter(notInPanel);
+        text = bubbles.map((el) => (el.innerText || '') + '\n' + (el.textContent || '')).join('\n');
+        if (!text.trim()) text = (body.innerText || '') + '\n' + (body.textContent || '');
+      } else {
+        text = (body.innerText || '') + '\n' + (body.textContent || '');
+      }
       /* Старый промпт без актуальной версии протокола не считается: иначе новые
          разрешённые папки и инструменты не попадут в инструкцию этого чата. */
       if (!PROTOCOL_MARKER_RE.test(text) || text.indexOf(PROTOCOL_VERSION_LINE) === -1) return false;

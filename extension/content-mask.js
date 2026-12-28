@@ -18,7 +18,9 @@
   const THINK_HIDDEN_ATTR = 'data-pcb-think-hidden';
   const DSML_HIDDEN_ATTR = 'data-pcb-dsml-hidden';
   const INLINE_HIDDEN_ATTR = 'data-pcb-inline-hidden';
-  const ASSISTANT_SEL = '.ds-assistant-message-main-content';
+  const DEEPSEEK_ASSISTANT_SEL = '.ds-assistant-message-main-content';
+  const AI_ANSWER_SEL = 'div.Zkbeff, div.pWvJNd, div.mZJni[jsname="KFl8ub"]';
+  const ASSISTANT_SEL = DEEPSEEK_ASSISTANT_SEL + ', ' + AI_ANSWER_SEL;
   const BADGE_SEL = '.pcb-tool-badge';
   const MIRROR_SEL = '.pcb-visible-user';
   const THINK_LEAK_SRC = '<\\s*(?:\\/\\s*)?think(?:ing)?\\b[^>]*>(?:[\\s\\S]*?<\\s*\\/\\s*think(?:ing)?\\s*>)?';
@@ -120,6 +122,54 @@
     return null;
   }
 
+  function isAiSite() {
+    return !!(PCB.site && PCB.site.isGoogleAi && PCB.site.isGoogleAi());
+  }
+
+  function inBridgeHost(el) {
+    return !!(PCB.host && PCB.host.contains(el));
+  }
+
+  /* Контейнеры ответов: в DeepSeek — один селектор, в Google AI Mode —
+     содержимое .mZJni[jsname="KFl8ub"] внутри .Zkbeff. */
+  function getAssistantMessages() {
+    if (isAiSite()) {
+      const answers = Array.from(document.querySelectorAll('div.Zkbeff')).filter((el) => !inBridgeHost(el));
+      if (answers.length) {
+        return answers.map((el) => {
+          try { return el.querySelector('div.mZJni[jsname="KFl8ub"]') || el.querySelector('div.pWvJNd') || el; }
+          catch { return el; }
+        });
+      }
+      const wraps = Array.from(document.querySelectorAll('div.pWvJNd')).filter((el) => !inBridgeHost(el));
+      if (wraps.length) return wraps;
+      return Array.from(document.querySelectorAll('div.mZJni[jsname="KFl8ub"]')).filter((el) => !inBridgeHost(el));
+    }
+    return Array.from(document.querySelectorAll(DEEPSEEK_ASSISTANT_SEL)).filter((el) => !inBridgeHost(el));
+  }
+
+  /* В AI Mode видимый текст пользователя лежит в span[jsname="y5v2y"] внутри
+     пузыря div.ilZyRc (там же скрытый h2 «Вы сказали: ...» и кнопки). Служебные
+     маркеры ищем именно в видимом тексте, а не во всём пузыре. */
+  function aiUserTextOf(el) {
+    if (!el) return '';
+    try {
+      const bubble = (el.closest && el.closest('div.ilZyRc')) || el;
+      const span = bubble.querySelector
+        ? (bubble.querySelector('.tbIZh span[jsname="y5v2y"]') || bubble.querySelector('.tbIZh span') || bubble.querySelector('span[jsname="y5v2y"]'))
+        : null;
+      if (span) return String(span.textContent || '');
+      if (bubble.matches && bubble.matches('.tbIZh, .tbIZh span, span[jsname="y5v2y"]')) return String(bubble.textContent || '');
+    } catch { /* ignore */ }
+    return '';
+  }
+
+  function serviceTextOf(el) {
+    if (!el) return '';
+    if (isAiSite()) return aiUserTextOf(el);
+    return String(el.textContent || '');
+  }
+
   function isSkippedParent(el) {
     if (!el || el.nodeType !== 1 || !el.closest) return true;
     if (el.closest('#' + HOST_ID)) return true;
@@ -130,6 +180,13 @@
   }
 
   function findBubbleForTextNode(node) {
+    if (isAiSite()) {
+      const parent = node && node.parentElement;
+      let bubble = null;
+      try { bubble = parent && parent.closest ? parent.closest('div.ilZyRc') : null; } catch { bubble = null; }
+      if (!bubble) return null;
+      return serviceKindOfText(serviceTextOf(bubble)) ? bubble : null;
+    }
     let cur = node.parentElement;
     let best = null;
     while (cur && cur !== document.body && cur !== document.documentElement) {
@@ -190,14 +247,14 @@
         }
       }
       if (!bubble || !bubble.isConnected) { mirror.remove(); continue; }
-      const kind = serviceKindOfText(bubble.textContent || '');
+      const kind = serviceKindOfText(serviceTextOf(bubble));
       if (!kind || kind.kind !== 'combined') mirror.remove();
     }
 
     /* Если React переписал сообщение и маркер исчез — возвращаем видимость. */
     for (const el of hiddenNodes) {
       if (!el.isConnected) continue;
-      const kind = serviceKindOfText(el.textContent || '');
+      const kind = serviceKindOfText(serviceTextOf(el));
       if (kind) continue;
       setElementHidden(el, HIDDEN_ATTR, false);
       const mid = el.getAttribute('data-pcb-mirror-id');
@@ -226,7 +283,7 @@
     for (const node of hits) {
       const bubble = findBubbleForTextNode(node);
       if (!bubble) continue;
-      const kind = serviceKindOfText(bubble.textContent || '');
+      const kind = serviceKindOfText(serviceTextOf(bubble));
       if (!kind) continue;
       if (bubble.getAttribute(HIDDEN_ATTR) !== '1') setElementHidden(bubble, HIDDEN_ATTR, true);
       if (kind.kind === 'combined') ensureMirror(bubble, kind.userText);
@@ -510,8 +567,7 @@
   function reconcileBadges() {
     const dom = PCB.dom;
     if (!dom || typeof dom.detectBlockLang !== 'function' || typeof dom.tryParseToolJson !== 'function' || typeof dom.isToolBlockLang !== 'function') return;
-    const messages = Array.from(document.querySelectorAll(ASSISTANT_SEL))
-      .filter((el) => !(PCB.host && PCB.host.contains(el)));
+    const messages = getAssistantMessages();
 
     for (const msg of messages) {
       maskLeakedThink(msg);
@@ -523,7 +579,7 @@
         const code = String(codeEl.textContent || pre.textContent || '');
         let lang = '';
         try { lang = dom.detectBlockLang(msg, pre, codeEl); } catch { lang = ''; }
-        if (!dom.isToolBlockLang(lang)) continue;
+        if (!dom.isToolBlockLang(lang) && !isAiSite()) continue;
         let parsed = null;
         try { parsed = dom.tryParseToolJson(code); } catch { parsed = null; }
         if (!parsed || !parsed.ok) continue;

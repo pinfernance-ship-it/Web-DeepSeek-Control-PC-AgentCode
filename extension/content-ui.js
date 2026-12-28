@@ -1193,7 +1193,7 @@
       }
       if (r.arm.checked) {
         st.armed = true;
-        PCB.log('Агент включён. Отправь задачу в поле ввода DeepSeek (Enter или кнопка отправки).', 'ok');
+        PCB.log('Агент включён. Отправь задачу в поле ввода ' + (typeof PCB.chatName === 'function' ? PCB.chatName() : 'DeepSeek') + ' (Enter или кнопка отправки).', 'ok');
         updateUI();
       } else {
         st.armed = false;
