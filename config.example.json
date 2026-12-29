@@ -11,6 +11,7 @@
   "defaultCommandTimeoutMs": 120000,
   "maxCommandTimeoutMs": 600000,
   "systemPromptExtra": "",
+  "resultPauseEnabled": true,
   "resultPauseCharsPerSec": 300,
   "githubToken": "",
   "githubRepo": ""

@@ -699,6 +699,62 @@
 
   /* ---------- вложение скриншотов ---------- */
 
+  /* В Google AI Mode нет видимого input[type=file] (он появляется только после
+     выбора загрузки изображения в меню «+»). Зато композер понимает вставку
+     картинки из буфера обмена, поэтому подставляем файл синтетическим
+     событием paste с DataTransfer — так же, как при ручном Ctrl+V. */
+  async function attachAiScreenshot(file, name) {
+    const composer = findComposer();
+    if (!composer) return { ok: false, message: 'Скриншот не прикреплён: не найдено поле ввода Google AI Mode.' };
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    let ev = null;
+    try {
+      ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+    } catch { ev = null; }
+    if (!ev || !ev.clipboardData) {
+      try {
+        ev = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'clipboardData', { value: dt });
+      } catch { ev = null; }
+    }
+    if (!ev) return { ok: false, message: 'Скриншот не прикреплён: браузер не дал создать событие вставки.' };
+
+    try { composer.focus(); } catch { /* ignore */ }
+    composer.dispatchEvent(ev);
+    await PCB.sleep(1500);
+
+    /* Проверяем, что в области композера появилось вложение: миниатюра
+       (blob:/data:image) или кнопка удаления вложения. */
+    let host = null;
+    try {
+      host = composer.closest('div.UAbVe') || composer.closest('form');
+      if (!host) {
+        let n = composer.parentElement;
+        for (let i = 0; i < 5 && n; i++, n = n.parentElement) {
+          if (n.querySelector && n.querySelector('img[src^="blob:"], img[src^="data:image"], [style*="blob:"]')) { host = n; break; }
+        }
+      }
+    } catch { host = null; }
+    let attached = false;
+    if (host) {
+      try {
+        attached = !!host.querySelector('img[src^="blob:"], img[src^="data:image"], [style*="blob:"]');
+        if (!attached) {
+          const nodes = Array.from(host.querySelectorAll('button, [role="button"], [aria-label]'));
+          attached = nodes.some((b) => {
+            if (PCB.host && PCB.host.contains(b)) return false;
+            return /(удал|убрать|remove|delete|вложен|attachment|изображен|image)/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('data-tooltip') || ''));
+          });
+        }
+      } catch { attached = false; }
+    }
+    if (!attached) {
+      return { ok: false, message: 'Скриншот не прикреплён: Google AI Mode не показал вложение после вставки из буфера.' };
+    }
+    return { ok: true, message: 'Скриншот вставлен в поле ввода Google AI Mode: ' + name };
+  }
+
   async function attachScreenshot(name) {
     try {
       const r = await PCB.bridgeApi('GET', '/api/image?name=' + encodeURIComponent(name));
@@ -710,6 +766,13 @@
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const file = new File([bytes], name, { type: mime });
+
+      if (isAiSite()) {
+        const ai = await attachAiScreenshot(file, name);
+        if (ai.ok) return ai;
+        const aiInputs = Array.from(document.querySelectorAll('input[type="file"]')).filter(notInPanel);
+        if (!aiInputs.length) return ai;
+      }
 
       const inputs = Array.from(document.querySelectorAll('input[type="file"]')).filter(notInPanel);
       let input = inputs.find((el) => /image|png|jpe?g|webp/i.test(el.getAttribute('accept') || '') && !el.disabled);

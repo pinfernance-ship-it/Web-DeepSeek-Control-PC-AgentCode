@@ -310,6 +310,7 @@ async function settingsPayload() {
     create_desktop_shortcut: !!config.createDesktopShortcut,
     system_prompt_extra: config.systemPromptExtra || '',
     system_prompt_rev: promptRevision(ghConfigured),
+    result_pause_enabled: config.resultPauseEnabled !== false,
     result_pause_chars_per_sec: config.resultPauseCharsPerSec,
     config_file: config.CONFIG_FILE,
     github: { ...info, selected_repo: selectedRepo, env_override: github.hasEnvToken },
@@ -374,6 +375,7 @@ const server = http.createServer(async (req, res) => {
         browser_profile_dir: config.browserProfileDir,
         system_prompt_extra: config.systemPromptExtra || '',
         system_prompt_rev: promptRevision(!!tokenInfo.token),
+        result_pause_enabled: config.resultPauseEnabled !== false,
         result_pause_chars_per_sec: config.resultPauseCharsPerSec,
         github: {
           configured: !!tokenInfo.token,
@@ -439,6 +441,7 @@ const server = http.createServer(async (req, res) => {
       if (!Number.isInteger(speed) || speed < 10 || speed > 5000) {
         throw new ToolError('Скорость отправки результатов должна быть целым числом от 10 до 5000 символов/с.');
       }
+      const pauseEnabled = body.resultPauseEnabled !== false;
       const openBrowserOnStart = body.openBrowserOnStart !== false;
       const createDesktopShortcut = body.createDesktopShortcut !== false;
       const patch = {
@@ -448,6 +451,7 @@ const server = http.createServer(async (req, res) => {
         browserProfileDir: profileDir,
         defaultCommandTimeoutMs: defMs,
         maxCommandTimeoutMs: maxMs,
+        resultPauseEnabled: pauseEnabled,
         resultPauseCharsPerSec: speed,
         openBrowserOnStart,
         createDesktopShortcut,
@@ -457,7 +461,7 @@ const server = http.createServer(async (req, res) => {
       workspace = nextWorkspace;
       browser.screenshotsDir = shotsDir;
       browser.profileDir = profileDir;
-      log(`Настройки моста сохранены: рабочая папка ${workspace.display}, скорость отправки результатов ${speed} симв./с`);
+      log(`Настройки моста сохранены: рабочая папка ${workspace.display}, пауза перед отправкой результатов ${pauseEnabled ? 'включена' : 'выключена'}, скорость ${speed} симв./с`);
       sendJson(res, 200, { ok: true, saved: true, settings: await settingsPayload() });
       return;
     }

@@ -612,6 +612,10 @@
     if (ok) {
       st.health = r.data;
       st.connected = true;
+      if (typeof r.data.result_pause_enabled === 'boolean') {
+        PCB.RESULT_PAUSE_ENABLED = r.data.result_pause_enabled;
+        st.resultPauseEnabled = r.data.result_pause_enabled;
+      }
       const sp = Number(r.data.result_pause_chars_per_sec);
       if (Number.isFinite(sp) && sp >= 10 && sp <= 5000) {
         const value = Math.round(sp);

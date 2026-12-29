@@ -231,9 +231,11 @@
               <textarea class="input set-textarea set-textarea-sm" id="setExtraRoots" rows="2" placeholder="D:\Projects" spellcheck="false"></textarea>
             </label>
             <div class="set-speed">
+              <label class="sw set-sw"><input type="checkbox" id="setResultPauseEnabled" checked><span class="slider"></span><span class="lbl">Пауза (таймер) перед отправкой результата</span></label>
               <div class="set-speed-head"><span class="set-label">Скорость отправки результатов инструментов</span><span class="set-value" id="setSpeedValue">300 симв./с</span></div>
               <input type="range" class="set-range" id="setResultSpeed" min="50" max="2000" step="10" value="300" />
               <div class="set-range-scale"><span>медленнее</span><span id="setSpeedPreview">…</span><span>быстрее</span></div>
+              <span class="hint">Если выключить паузу, результат инструмента уходит в чат сразу, без ожидания.</span>
             </div>
             <details class="set-details" id="setAdvanced">
               <summary>Дополнительные параметры</summary>
@@ -329,6 +331,7 @@
       settingsOverlay: q('settingsOverlay'), settingsClose: q('settingsClose'),
       setCloseX: q('setCloseX'), setHeadMeta: q('setHeadMeta'), setStatusBadge: q('setStatusBadge'),
       setWorkspace: q('setWorkspace'), setExtraRoots: q('setExtraRoots'),
+      setResultPauseEnabled: q('setResultPauseEnabled'),
       setResultSpeed: q('setResultSpeed'), setSpeedValue: q('setSpeedValue'), setSpeedPreview: q('setSpeedPreview'),
       setAdvanced: q('setAdvanced'), setShotsDir: q('setShotsDir'), setProfileDir: q('setProfileDir'),
       setDefaultTimeout: q('setDefaultTimeout'), setMaxTimeout: q('setMaxTimeout'),
@@ -424,6 +427,9 @@
       : (st.resultPauseCharsPerSec || PCB.RESULT_PAUSE_CHARS_PER_SEC || 300);
     PCB.RESULT_PAUSE_CHARS_PER_SEC = speed;
     st.resultPauseCharsPerSec = speed;
+    const pauseEnabled = settings.result_pause_enabled !== false;
+    PCB.RESULT_PAUSE_ENABLED = pauseEnabled;
+    st.resultPauseEnabled = pauseEnabled;
     const extra = typeof settings.system_prompt_extra === 'string' ? settings.system_prompt_extra : '';
     const rev = typeof settings.system_prompt_rev === 'string' ? settings.system_prompt_rev : '';
     st.bridgeSettings = settings;
@@ -440,6 +446,7 @@
       create_desktop_shortcut: settings.create_desktop_shortcut,
       system_prompt_extra: extra,
       system_prompt_rev: rev,
+      result_pause_enabled: pauseEnabled,
       result_pause_chars_per_sec: speed,
       config_file: settings.config_file || '',
     };
@@ -450,6 +457,7 @@
       st.health.browser_profile_dir = settings.browser_profile_dir || st.health.browser_profile_dir;
       st.health.system_prompt_extra = extra;
       st.health.system_prompt_rev = rev;
+      st.health.result_pause_enabled = pauseEnabled;
       st.health.result_pause_chars_per_sec = speed;
     }
   }
@@ -626,9 +634,14 @@
   function updateSpeedPreview() {
     const r = PCB.ui && PCB.ui.refs;
     if (!r || !r.setResultSpeed) return;
+    const enabled = !r.setResultPauseEnabled || r.setResultPauseEnabled.checked;
     const speed = Math.max(10, Math.min(5000, Math.round(Number(r.setResultSpeed.value) || 300)));
     if (r.setSpeedValue) r.setSpeedValue.textContent = speed + ' симв./с';
-    if (r.setSpeedPreview) r.setSpeedPreview.textContent = speedPreviewText(speed);
+    if (r.setSpeedPreview) {
+      r.setSpeedPreview.textContent = enabled
+        ? speedPreviewText(speed)
+        : 'пауза выключена — результат отправляется сразу';
+    }
   }
 
   function fillGeneralForm(settings) {
@@ -649,6 +662,7 @@
     if (speed > Number(range.max)) range.max = String(speed);
     if (speed < Number(range.min)) range.min = String(speed);
     range.value = String(speed);
+    if (r.setResultPauseEnabled) r.setResultPauseEnabled.checked = s.result_pause_enabled !== false;
     r.setShotsDir.value = s.screenshots_dir || '';
     r.setProfileDir.value = s.browser_profile_dir || '';
     const defMs = Number(s.default_command_timeout_ms);
@@ -718,11 +732,14 @@
     const gBusy = !!st.generalSettingsSaving;
     const gLock = gBusy || !connected;
     const generalInputs = [
-      r.setWorkspace, r.setExtraRoots, r.setResultSpeed, r.setShotsDir, r.setProfileDir,
+      r.setWorkspace, r.setExtraRoots, r.setResultPauseEnabled, r.setResultSpeed, r.setShotsDir, r.setProfileDir,
       r.setDefaultTimeout, r.setMaxTimeout, r.setOpenBrowser, r.setShortcut,
     ];
     for (const el of generalInputs) {
       if (el) el.disabled = gLock;
+    }
+    if (r.setResultSpeed && r.setResultPauseEnabled && !r.setResultPauseEnabled.checked) {
+      r.setResultSpeed.disabled = true;
     }
     if (r.setGeneralSave) r.setGeneralSave.disabled = gLock;
     if (r.setGeneralMsg) {
@@ -798,7 +815,8 @@
         ...(roots.length ? roots.map((x) => '  • ' + x) : ['  —']),
         'Скриншоты: ' + (bi.screenshots_dir || '—'),
         'Профиль Chrome: ' + (bi.browser_profile_dir || '—'),
-        'Скорость отправки результатов: ' + (speed || '—') + ' симв./с',
+        'Скорость отправки результатов: ' + (speed || '—') + ' симв./с'
+          + (bi.result_pause_enabled === false ? ' (пауза выключена)' : ''),
         'Системный промпт: ' + promptInfo,
         ...(bi.config_file ? ['Файл настроек: ' + bi.config_file] : []),
       ];
@@ -985,6 +1003,7 @@
       browserProfileDir: r.setProfileDir.value.trim(),
       defaultCommandTimeoutMs: defSec * 1000,
       maxCommandTimeoutMs: maxSec * 1000,
+      resultPauseEnabled: r.setResultPauseEnabled ? !!r.setResultPauseEnabled.checked : true,
       resultPauseCharsPerSec: speed,
       openBrowserOnStart: !!r.setOpenBrowser.checked,
       createDesktopShortcut: !!r.setShortcut.checked,
@@ -1001,6 +1020,7 @@
       st.generalSettingsMsg = text;
       st.generalSettingsMsgType = 'ok';
       PCB.log('Настройки моста сохранены: рабочая папка ' + d.settings.workspace
+        + (d.settings.result_pause_enabled === false ? ', пауза выключена' : ', пауза включена')
         + ', скорость отправки результатов ' + d.settings.result_pause_chars_per_sec + ' симв./с.', 'ok');
       renderSettings();
       if (PCB.updatePromptState) PCB.updatePromptState();
@@ -1251,6 +1271,11 @@
       else closeSettings();
     });
     r.setResultSpeed.addEventListener('input', updateSpeedPreview);
+    if (r.setResultPauseEnabled) {
+      r.setResultPauseEnabled.addEventListener('change', () => {
+        renderSettings();
+      });
+    }
     r.setGeneralSave.addEventListener('click', () => { saveGeneralSettings(); });
     r.setPromptSave.addEventListener('click', () => { openPromptConfirm('save'); });
     r.setPromptReset.addEventListener('click', () => { openPromptConfirm('reset'); });

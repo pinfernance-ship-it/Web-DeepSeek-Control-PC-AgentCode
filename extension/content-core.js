@@ -29,11 +29,13 @@
 
   /* Пауза перед отправкой результата инструмента: 5 с базы + 1 с на 300 символов,
      случайный разброс ±20%, но не больше 20 секунд. */
+  PCB.RESULT_PAUSE_ENABLED = true;
   PCB.RESULT_PAUSE_BASE_MS = 5000;
   PCB.RESULT_PAUSE_CHARS_PER_SEC = 300;
   PCB.RESULT_PAUSE_JITTER = 0.2;
   PCB.RESULT_PAUSE_MAX_MS = 20000;
   PCB.computeResultPauseMs = (chars, rand) => {
+    if (PCB.RESULT_PAUSE_ENABLED === false) return 0;
     const n = Math.max(0, Number(chars) || 0);
     const base = PCB.RESULT_PAUSE_BASE_MS + (n / PCB.RESULT_PAUSE_CHARS_PER_SEC) * 1000;
     const r = typeof rand === 'number' ? Math.min(1, Math.max(0, rand)) : Math.random();
@@ -84,6 +86,7 @@
     promptSettingsMsg: '',
     promptSettingsMsgType: '',
     promptConfirmAction: null,
+    resultPauseEnabled: true,
     resultPauseCharsPerSec: 300,
   };
 

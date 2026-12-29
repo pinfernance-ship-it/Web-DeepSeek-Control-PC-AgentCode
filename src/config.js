@@ -91,6 +91,7 @@ const config = {
   defaultCommandTimeoutMs: Number(fileConfig.defaultCommandTimeoutMs || 120000),
   maxCommandTimeoutMs: Number(fileConfig.maxCommandTimeoutMs || 600000),
   systemPromptExtra: typeof fileConfig.systemPromptExtra === 'string' ? fileConfig.systemPromptExtra : '',
+  resultPauseEnabled: fileConfig.resultPauseEnabled !== false,
   resultPauseCharsPerSec: (() => {
     const n = Number(fileConfig.resultPauseCharsPerSec);
     return Number.isFinite(n) && n >= 10 && n <= 5000 ? Math.round(n) : 300;
